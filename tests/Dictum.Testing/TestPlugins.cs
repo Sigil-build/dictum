@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Dictum.Plugins;
 using Dictum.TestPlugin;
@@ -41,7 +43,9 @@ public static class TestPlugins
         string id = "test",
         string? folderName = null,
         TestPluginBehaviour? behaviour = null,
-        IReadOnlyList<string>? program = null)
+        IReadOnlyList<string>? program = null,
+        string version = "1.0.0",
+        JsonArray? models = null)
     {
         var folder = Path.Combine(dir.Path, folderName ?? id);
         CopyDirectory(BinDirectory, folder);
@@ -51,9 +55,14 @@ public static class TestPlugins
             ["protocol"] = PluginProtocol.Version,
             ["id"] = id,
             ["name"] = "Test",
-            ["version"] = "1.0.0",
+            ["version"] = version,
             ["executable"] = new JsonObject { [PluginProtocol.CurrentRid] = ProgramFile },
         };
+        if (models is not null)
+        {
+            manifest["models"] = models;
+        }
+
         if (program is not null)
         {
             manifest["program"] = new JsonArray([.. program.Select(entry => JsonValue.Create(entry))]);
@@ -69,6 +78,28 @@ public static class TestPlugins
         }
 
         return folder;
+    }
+
+    /// <summary>
+    /// <paramref name="folder"/> packed as one of Dictum's own plugins is released: a <c>.zip</c> on Windows and a
+    /// <c>.tar.gz</c> elsewhere, with the files at its root, written to <paramref name="dir"/> as <paramref name="name"/>
+    /// and that extension.
+    /// </summary>
+    public static (string Path, byte[] Bytes) Archive(TempDirectory dir, string folder, string name)
+    {
+        var path = dir.File(name + (OperatingSystem.IsWindows() ? ".zip" : ".tar.gz"));
+        if (OperatingSystem.IsWindows())
+        {
+            ZipFile.CreateFromDirectory(folder, path);
+        }
+        else
+        {
+            using var file = File.Create(path);
+            using var gzip = new GZipStream(file, CompressionLevel.Fastest);
+            TarFile.CreateFromDirectory(folder, gzip, includeBaseDirectory: false);
+        }
+
+        return (path, File.ReadAllBytes(path));
     }
 
     /// <summary>
