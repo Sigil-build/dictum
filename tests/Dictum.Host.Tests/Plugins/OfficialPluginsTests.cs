@@ -117,6 +117,26 @@ public sealed class OfficialPluginsTests : IDisposable
     }
 
     [Fact]
+    public async Task ATarMadeFromInsideItsFolderInstalls()
+    {
+        // tar -C <folder> -czf plugin.tar.gz . names the folder itself "." and every file "./<name>".
+        var folder = TestPlugins.Folder(_dir, folderName: "src");
+        var entries = new List<TarEntry> { new PaxTarEntry(TarEntryType.Directory, ".") };
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            var name = "./" + Path.GetRelativePath(folder, file).Replace('\\', '/');
+            entries.Add(new PaxTarEntry(TarEntryType.RegularFile, name) { DataStream = new MemoryStream(File.ReadAllBytes(file)) });
+        }
+
+        var (plugin, archive) = Placed("dotted.tar.gz", Tar([.. entries]));
+        var plugins = Plugins();
+
+        await plugins.InstallAsync(plugin, archive, _ct);
+
+        Assert.True(plugins.IsInstalled(plugin));
+    }
+
+    [Fact]
     public async Task ALinkInATarArchiveIsRefused()
     {
         var bytes = Tar(

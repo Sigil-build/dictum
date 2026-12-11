@@ -103,11 +103,22 @@ internal static class PluginArchive
         }
     }
 
-    /// <summary>Where the entry goes; refused when that is not inside the folder, as <c>../x</c> or an absolute path is not.</summary>
+    /// <summary>
+    /// Where the entry goes: the folder itself for <c>.</c>, as an archive made inside the folder names it; refused when
+    /// that is not inside the folder, as <c>../x</c> or an absolute path is not.
+    /// </summary>
+    /// <remarks>
+    /// One plain <c>StartsWith</c> guards every path but the folder's own, so CodeQL's zip-slip query sees the check.
+    /// </remarks>
     private static string Target(string root, string entry)
     {
         var target = Path.GetFullPath(Path.Combine(root, entry));
-        if (!target.StartsWith(root, StringComparison.Ordinal) && !string.Equals(target + Path.DirectorySeparatorChar, root, StringComparison.Ordinal))
+        if (string.Equals(target + Path.DirectorySeparatorChar, root, StringComparison.Ordinal))
+        {
+            return root;
+        }
+
+        if (!target.StartsWith(root, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"the archive has an entry outside its folder ({entry})");
         }
