@@ -294,13 +294,13 @@ Usage: `dictum plugins <command>`
 
 | Command | Description |
 | --- | --- |
-| [`list`](#plugins-list) | Show Whisper and the plugins you added, and whether each is confirmed |
+| [`list`](#plugins-list) | Show Whisper, Dictum's own plugins and the plugins you added, and the state of each |
 | [`add`](#plugins-add) | Add a plugin from a folder, or confirm it again after it changed |
-| [`remove`](#plugins-remove) | Forget a plugin; its folder is left alone |
+| [`remove`](#plugins-remove) | Forget a plugin you added; its folder is left alone, and its models too unless you ask |
 
 ## `dictum plugins list` {#plugins-list}
 
-Show Whisper and the plugins you added, and whether each is confirmed
+Show Whisper, Dictum's own plugins and the plugins you added, and the state of each
 
 Usage: `dictum plugins list [options]`
 
@@ -324,13 +324,17 @@ Usage: `dictum plugins add <folder> [options]`
 
 ## `dictum plugins remove` {#plugins-remove}
 
-Forget a plugin; its folder is left alone
+Forget a plugin you added; its folder is left alone, and its models too unless you ask
 
-Usage: `dictum plugins remove <id>`
+Usage: `dictum plugins remove <id> [options]`
 
 | Argument | Description |
 | --- | --- |
 | `<id>` | The plugin's id, as 'dictum plugins list' shows it |
+
+| Option | Description |
+| --- | --- |
+| `--delete-models` | Also delete the models Dictum downloaded for it |
 
 ## `dictum devices` {#devices}
 

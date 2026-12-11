@@ -4,6 +4,7 @@ using Dictum.Core;
 using Dictum.Core.Configuration;
 using Dictum.Core.Diagnostics;
 using Dictum.Plugins;
+using Dictum.Setup;
 using Dictum.Testing;
 using Dictum.TestPlugin;
 
@@ -18,9 +19,29 @@ public sealed class PluginsCommandTests : IDisposable
     private readonly string _configFile;
     private readonly PluginTrustStore _trust = new(AppPaths.FromEnvironment().PluginTrustFile, NullLog.Instance);
 
-    public PluginsCommandTests(CliSandbox sandbox) => _configFile = sandbox.File($"plugins-{Guid.NewGuid():N}.json");
+    private readonly Catalog _savedCatalog = CliContext.Catalog;
+    private readonly Func<HttpClient> _savedClient = CliContext.DownloadClient;
+    private readonly ServedFiles _served = new();
 
-    public void Dispose() => _dir.Dispose();
+    public PluginsCommandTests(CliSandbox sandbox)
+    {
+        _configFile = sandbox.File($"plugins-{Guid.NewGuid():N}.json");
+        Directory.CreateDirectory(Downloads);
+    }
+
+    public void Dispose()
+    {
+        CliContext.Catalog = _savedCatalog;
+        CliContext.DownloadClient = _savedClient;
+        TestPlugins.EndAllIn(_dir);
+        _served.Dispose();
+        _dir.Dispose();
+    }
+
+    /// <summary>Each test downloads into its own folder: the sandbox's data folder is the whole run's.</summary>
+    private string Downloads => _dir.File("downloads");
+
+    private AppPaths Paths => AppPaths.FromEnvironment().WithDownloads(Downloads);
 
     /// <summary>The added line points at how to use the plugin, in the guide's language that the config's UI language picks.</summary>
     [Fact]
@@ -461,6 +482,122 @@ public sealed class PluginsCommandTests : IDisposable
         Assert.Contains("plugin test · model m1", text, StringComparison.Ordinal);
     }
 
+    /// <summary>One of Dictum's own plugins is listed whether or not it is installed, with what a pull would fix.</summary>
+    [Fact]
+    public async Task ListShowsAnOfficialPluginAndItsState()
+    {
+        UseTestCatalog();
+        SaveConfig(new DictumConfig());
+
+        var (_, before, _) = await RunAsync("list");
+        Assert.Equal("test  Test 1.0.0  official · not installed", Lines(before)[1]);
+
+        Assert.Equal(0, (await RunAsync("models", "pull", "test-model")).Code);
+        var (_, installed, _) = await RunAsync("list");
+        Assert.Equal("test  Test 1.0.0  official · installed", Lines(installed)[1]);
+
+        var folder = Path.Combine(Paths.PluginsDirectory, "test", "1.0.0");
+        File.AppendAllText(Path.Combine(folder, PluginProtocol.ManifestFile), " ");
+        var (_, changed, _) = await RunAsync("list");
+        Assert.Equal("test  Test 1.0.0  official · changed since Dictum installed it (plugin.json)", Lines(changed)[1]);
+
+        var (_, json, _) = await RunAsync("list", "--json");
+        var row = JsonSerializer.Deserialize(json, CliJsonContext.Readable.ListPluginJson)![1];
+        Assert.Equal(new PluginJson("test", "Test", "1.0.0", "official", folder, "changed since Dictum installed it (plugin.json)"), row);
+    }
+
+    [Fact]
+    public async Task ListSaysWhenAnOlderVersionIsInstalled()
+    {
+        UseTestCatalog();
+        SaveConfig(new DictumConfig());
+        var old = Directory.CreateDirectory(Path.Combine(Paths.PluginsDirectory, "test", "0.9.0")).FullName;
+        File.WriteAllText(Path.Combine(old, PluginFiles.MarkerFile), "");
+
+        var (_, text, _) = await RunAsync("list");
+
+        Assert.Equal("test  Test 1.0.0  official · outdated: 0.9.0 is installed, this Dictum needs 1.0.0", Lines(text)[1]);
+    }
+
+    [Fact]
+    public async Task AddRefusesTheIdOfAnOfficialPlugin()
+    {
+        UseTestCatalog();
+        var folder = TestPlugins.Folder(_dir);
+        SaveConfig(new DictumConfig());
+
+        var (code, _, error) = await RunAsync("add", folder, "--yes");
+
+        Assert.Equal(ExitCodes.InvalidConfig, code);
+        Assert.Contains("test is one of Dictum's own plugins; give yours another id in its plugin.json.", error, StringComparison.Ordinal);
+        Assert.Empty(LoadConfig().Plugins);
+        Assert.False(TestPlugins.RunsIn(_dir));
+    }
+
+    [Fact]
+    public async Task RemoveRefusesAnOfficialPlugin()
+    {
+        UseTestCatalog();
+        SaveConfig(new DictumConfig());
+
+        var (code, _, error) = await RunAsync("remove", "test");
+
+        Assert.Equal(ExitCodes.InvalidConfig, code);
+        Assert.Contains("test is one of Dictum's own plugins; it leaves with its last model (dictum models delete <model>).", error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveCanDeleteTheModelsItDownloaded()
+    {
+        var models = await AddedWithAModelAsync();
+
+        var (code, output, error) = await RunAsync("remove", "test", "--delete-models");
+
+        Assert.True(code == 0, error);
+        Assert.False(Directory.Exists(models));
+        Assert.Contains($"Deleted its models in {models}.", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemoveSaysWhereItsModelsStay()
+    {
+        var models = await AddedWithAModelAsync();
+
+        var (code, output, error) = await RunAsync("remove", "test");
+
+        Assert.True(code == 0, error);
+        Assert.True(Directory.Exists(models));
+        Assert.Contains($"Its models stay in {models}.", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>The test plugin, added, with a file in its models folder as a pull leaves one; the folder.</summary>
+    private async Task<string> AddedWithAModelAsync()
+    {
+        var folder = TestPlugins.Folder(_dir);
+        SaveConfig(new DictumConfig());
+        Assert.Equal(0, (await RunAsync("add", folder, "--yes")).Code);
+        var models = Path.Combine(Paths.ModelsDirectory, "test");
+        Directory.CreateDirectory(Path.Combine(models, "m1"));
+        File.WriteAllBytes(Path.Combine(models, "m1", "a.bin"), [1]);
+        return models;
+    }
+
+    /// <summary>A catalog whose plugin <c>test</c> is the test plugin's archive, served with its model's files.</summary>
+    private void UseTestCatalog()
+    {
+        var source = TestPlugins.Folder(_dir, folderName: "src");
+        var (path, bytes) = TestPlugins.Archive(_dir, source, "test");
+        var archive = TestCatalog.Served(Path.GetFileName(path), bytes);
+        byte[] model = [1, 2], tokens = [3];
+        _served.Add(archive.Url, bytes);
+        _served.Add("https://example.test/model.bin", model);
+        _served.Add("https://example.test/tokens.txt", tokens);
+        CliContext.Catalog = TestCatalog.Create(archive, [TestCatalog.Served("model.bin", model), TestCatalog.Served("tokens.txt", tokens)]);
+        CliContext.DownloadClient = _served.Client;
+    }
+
+    private static string[] Lines(string text) => text.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+
     private static DictumConfig WithProvider(string folder) => new()
     {
         Stt = { ["p"] = new PluginSttConfig { Plugin = "test", Model = "m1" } },
@@ -491,7 +628,8 @@ public sealed class PluginsCommandTests : IDisposable
     private PluginTrust Check(string folder) =>
         _trust.Check("test", folder, PluginManifest.Load(folder).ExecutablePath(folder)).Trust;
 
-    private void SaveConfig(DictumConfig config) => new ConfigStore(_configFile, NullLog.Instance).Save(config);
+    private void SaveConfig(DictumConfig config) =>
+        new ConfigStore(_configFile, NullLog.Instance).Save(config with { General = config.General with { DownloadsDirectory = Downloads } });
 
     private DictumConfig LoadConfig() => new ConfigStore(_configFile, NullLog.Instance).Load();
 
@@ -499,7 +637,7 @@ public sealed class PluginsCommandTests : IDisposable
     private async Task<(int Code, string Output, string Error)> RunAsync(params string[] args)
     {
         using var console = new ConsoleCapture();
-        var full = args[0] == "stt" ? args : ["plugins", .. args];
+        var full = args[0] is "stt" or "models" ? args : ["plugins", .. args];
         var code = await console.RunAsync([.. full, "--config", _configFile]);
         return (code, console.Out.ToString(), console.Error.ToString());
     }

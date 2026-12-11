@@ -111,11 +111,11 @@ public sealed class PluginModelsCommandTests : IDisposable
         var own = OwnPlugin();
         Assert.Equal(0, (await RunAsync("plugins", "add", own, "--yes")).Code);
 
-        var (code, output, error) = await RunAsync("models", "pull", "test/m1");
+        var (code, output, error) = await RunAsync("models", "pull", "mine/m1");
 
         Assert.True(code == 0, error);
         Assert.Equal(["https://example.test/own.bin"], _served.Requests);
-        var folder = Path.Combine(Paths.ModelsDirectory, "test", "m1");
+        var folder = Path.Combine(Paths.ModelsDirectory, "mine", "m1");
         Assert.Equal(OwnBytes, File.ReadAllBytes(Path.Combine(folder, "own.bin")));
         Assert.Equal(folder, output.Trim());
     }
@@ -127,11 +127,11 @@ public sealed class PluginModelsCommandTests : IDisposable
         Assert.Equal(0, (await RunAsync("plugins", "add", own, "--yes")).Code);
         File.AppendAllText(PluginManifest.Load(own).ExecutablePath(own), "x");
 
-        var (code, _, error) = await RunAsync("models", "pull", "test/m1");
+        var (code, _, error) = await RunAsync("models", "pull", "mine/m1");
 
         Assert.Equal(ExitCodes.InvalidConfig, code);
         Assert.Empty(_served.Requests);
-        Assert.Contains("Plugin test changed since you added it (", error, StringComparison.Ordinal);
+        Assert.Contains("Plugin mine changed since you added it (", error, StringComparison.Ordinal);
         Assert.Contains($"confirm it again with 'dictum plugins add \"{own}\"' before downloading its models.", error, StringComparison.Ordinal);
     }
 
@@ -182,13 +182,13 @@ public sealed class PluginModelsCommandTests : IDisposable
         Assert.Equal("test", catalogRow.Plugin);
         Assert.False(catalogRow.SetLanguage);
         Assert.True(catalogRow.InCatalog);
-        var ownRow = Assert.Single(rows, r => r.Id == "test/m1");
-        Assert.Equal("test", ownRow.Plugin);
+        var ownRow = Assert.Single(rows, r => r.Id == "mine/m1");
+        Assert.Equal("mine", ownRow.Plugin);
         Assert.False(ownRow.InCatalog);
         Assert.Contains(text.Split(Environment.NewLine), l => l.Contains("test-model", StringComparison.Ordinal) && l.EndsWith(" · the language can't be set", StringComparison.Ordinal));
     }
 
-    /// <summary>The test plugin as the user's own, whose <c>plugin.json</c> lists model <c>m1</c>, one served file.</summary>
+    /// <summary>The test plugin as the user's own, <c>mine</c>, since <c>test</c> is the catalog's; its <c>plugin.json</c> lists model <c>m1</c>, one served file.</summary>
     private string OwnPlugin()
     {
         var models = new JsonArray(new JsonObject
@@ -204,7 +204,7 @@ public sealed class PluginModelsCommandTests : IDisposable
                 ["size"] = OwnBytes.Length,
             }),
         });
-        return TestPlugins.Folder(_dir, folderName: "own", models: models);
+        return TestPlugins.Folder(_dir, id: "mine", folderName: "own", models: models);
     }
 
     private void SaveConfig(DictumConfig config) =>

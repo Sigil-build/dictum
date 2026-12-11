@@ -7,6 +7,7 @@ using Dictum.Core.Configuration;
 using Dictum.Core.Docs;
 using Dictum.Core.Text;
 using Dictum.Plugins;
+using Dictum.Setup;
 
 namespace Dictum.Cli.Commands;
 
@@ -21,6 +22,8 @@ internal static class PluginsCommand
 
     private const string BuiltInState = "built in";
 
+    private const string OfficialKind = "official";
+
     public static Command Create()
     {
         return new Command("plugins", "List, add and remove speech engines that run as plugins") { List(), Add(), Remove() };
@@ -29,7 +32,7 @@ internal static class PluginsCommand
     private static Command List()
     {
         var json = new Option<bool>("--json") { Description = "Print JSON" };
-        var list = new Command("list", "Show Whisper and the plugins you added, and whether each is confirmed") { json };
+        var list = new Command("list", "Show Whisper, Dictum's own plugins and the plugins you added, and the state of each") { json };
         list.SetAction((parse, ct) => CliApp.RunAsync(parse, (context, _) =>
         {
             var rows = Rows(context);
@@ -42,9 +45,12 @@ internal static class PluginsCommand
             foreach (var row in rows)
             {
                 var name = TerminalText.Show(row.Version is null ? row.Name : $"{row.Name} {row.Version}");
-                context.Out.WriteLine(row.Path is null
-                    ? $"{TerminalText.Show(row.Id)}  {name}  {TerminalText.Show(row.State)}"
-                    : $"{TerminalText.Show(row.Id)}  {name}  your own · {TerminalText.Show(row.Path)} · {TerminalText.Show(row.State)}");
+                context.Out.WriteLine(row.Kind switch
+                {
+                    OfficialKind => $"{TerminalText.Show(row.Id)}  {name}  official · {TerminalText.Show(row.State)}",
+                    _ when row.Path is null => $"{TerminalText.Show(row.Id)}  {name}  {TerminalText.Show(row.State)}",
+                    _ => $"{TerminalText.Show(row.Id)}  {name}  your own · {TerminalText.Show(row.Path)} · {TerminalText.Show(row.State)}",
+                });
             }
 
             return Task.FromResult(ExitCodes.Success);
@@ -62,6 +68,14 @@ internal static class PluginsCommand
             var folder = Normalize(parse.GetValue(folderArgument)!);
             var config = context.TryLoadConfig() ?? throw new ConfigException("No config yet; run 'dictum init' first.");
             var manifest = LoadManifest(folder);
+
+            // The daemon would run the user's plugin where a model of Dictum's names its own, and the user's models would
+            // share that plugin's models folder.
+            if (CliContext.Catalog.FindPlugin(manifest.Id) is not null)
+            {
+                throw new ConfigException($"{manifest.Id} is one of Dictum's own plugins; give yours another id in its plugin.json.");
+            }
+
             var registered = config.Plugins.TryGetValue(manifest.Id, out var existing);
             if (registered && !string.Equals(Normalize(existing!.Path), folder, PathComparison.Current))
             {
@@ -129,14 +143,17 @@ internal static class PluginsCommand
     private static Command Remove()
     {
         var id = new Argument<string>("id") { Description = "The plugin's id, as 'dictum plugins list' shows it" };
-        var remove = new Command("remove", "Forget a plugin; its folder is left alone") { id };
+        var deleteModels = new Option<bool>("--delete-models") { Description = "Also delete the models Dictum downloaded for it" };
+        var remove = new Command("remove", "Forget a plugin you added; its folder is left alone, and its models too unless you ask") { id, deleteModels };
         remove.SetAction((parse, ct) => CliApp.RunAsync(parse, (context, _) =>
         {
             var pluginId = parse.GetValue(id)!;
             var config = context.LoadConfig();
             if (!config.Plugins.TryGetValue(pluginId, out var registration))
             {
-                throw new ConfigException($"{pluginId} is not added.");
+                throw new ConfigException(CliContext.Catalog.FindPlugin(pluginId) is null
+                    ? $"{pluginId} is not added."
+                    : $"{pluginId} is one of Dictum's own plugins; it leaves with its last model (dictum models delete <model>).");
             }
 
             var users = config.Stt.Where(s => s.Value is PluginSttConfig p && p.Plugin == pluginId).Select(s => s.Key).ToList();
@@ -149,6 +166,22 @@ internal static class PluginsCommand
             context.SaveValidated(config);
             new PluginTrustStore(context.Paths.PluginTrustFile, context.Log).Forget(pluginId);
             context.Out.WriteLine($"Removed {pluginId}. Its folder {TerminalText.Show(registration.Path)} was left as it was.");
+
+            // Where 'dictum models pull <plugin>/<model>' put them: the id is the manifest's, so it names one folder.
+            var models = Path.Combine(context.Paths.ModelsDirectory, pluginId);
+            if (Directory.Exists(models))
+            {
+                if (parse.GetValue(deleteModels))
+                {
+                    Directory.Delete(models, recursive: true);
+                    context.Out.WriteLine($"Deleted its models in {TerminalText.Show(models)}.");
+                }
+                else
+                {
+                    context.Out.WriteLine($"Its models stay in {TerminalText.Show(models)}.");
+                }
+            }
+
             return Task.FromResult(ExitCodes.Success);
         }, ct));
         return remove;
@@ -196,13 +229,14 @@ internal static class PluginsCommand
     private static List<PluginJson> Rows(CliContext context)
     {
         var rows = new List<PluginJson> { new("whisper", "Whisper", null, "built-in", null, BuiltInState) };
+        var trust = new PluginTrustStore(context.Paths.PluginTrustFile, context.Log);
+        rows.AddRange(CliContext.Catalog.Plugins.Select(plugin => Official(context.Paths, trust, plugin)));
         var config = context.TryLoadConfig();
         if (config is null)
         {
             return rows;
         }
 
-        var trust = new PluginTrustStore(context.Paths.PluginTrustFile, context.Log);
         foreach (var (id, registration) in config.Plugins)
         {
             var (name, version, state) = Inspect(trust, id, registration.Path);
@@ -210,6 +244,38 @@ internal static class PluginsCommand
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// One of Dictum's own plugins: the version this Dictum pins, installed and as installed, or what a pull would fix.
+    /// The folder is the one that holds a version, the pinned one first.
+    /// </summary>
+    private static PluginJson Official(AppPaths paths, PluginTrustStore trust, CatalogPlugin plugin)
+    {
+        string? folder = null;
+        string state;
+        if (PluginFiles.HasMarker(paths, plugin))
+        {
+            folder = PluginFiles.Folder(paths, plugin);
+            var check = trust.CheckOfficial(plugin.Id, plugin.Version, folder);
+            state = check.Trust switch
+            {
+                PluginTrust.Confirmed => "installed",
+                PluginTrust.Changed => $"changed since Dictum installed it ({TerminalText.Show(check.ChangedFile)})",
+                _ => "changed since Dictum installed it",
+            };
+        }
+        else if (PluginFiles.InstalledVersions(paths, plugin.Id) is [.., var old])
+        {
+            folder = Path.Combine(paths.PluginsDirectory, plugin.Id, old);
+            state = $"outdated: {TerminalText.Show(old)} is installed, this Dictum needs {plugin.Version}";
+        }
+        else
+        {
+            state = "not installed";
+        }
+
+        return new PluginJson(plugin.Id, plugin.Title, plugin.Version, OfficialKind, folder, state);
     }
 
     /// <summary>
