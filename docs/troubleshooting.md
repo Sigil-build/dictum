@@ -513,6 +513,10 @@ The plugin's own lines are in `dictum.log` (see [Logs](#logs)), each after `plug
 2026-11-02 10:42:17.016 +02:00 WARNING Plugin hello (pid 4242) stopped by itself with code 1; restarting it
 ```
 
+### A model that picks the language by itself {#model-language}
+
+Some plugin models cannot be told the language a profile lists; doctor warns about such a profile.
+
 ## LLM clean-up {#llm-cleanup}
 
 Each LLM prompt processor has a row, `processor:<id>` (**Processor &lt;id&gt;**):

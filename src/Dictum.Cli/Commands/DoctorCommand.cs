@@ -37,7 +37,7 @@ internal static class DoctorCommand
             }
 
             var results = await DoctorChecks.RunAsync(
-                DoctorInputs.ForCli(context.ConfigPath, config, error, warnings, context.Paths, context.Platform, context.Host, context.SocketPath),
+                DoctorInputs.ForCli(context.ConfigPath, config, error, warnings, context.Paths, context.Platform, context.Host, context.SocketPath, CliContext.Catalog),
                 token).ConfigureAwait(false);
             // The pages in the UI language: the config's, or the system's when there is none or it failed to load.
             var language = DocsLinks.Language(config?.General.UiLanguage, CultureInfo.CurrentUICulture);

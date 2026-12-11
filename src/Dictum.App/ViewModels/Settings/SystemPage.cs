@@ -101,6 +101,8 @@ public sealed partial class SystemPage : SettingsPage
             UiText.Format(Strings.SettingsCheckStt, name[PlatformCheckNames.SttPrefix.Length..]),
         _ when name.StartsWith(PlatformCheckNames.ProcessorPrefix, StringComparison.Ordinal) =>
             UiText.Format(Strings.SettingsCheckProcessor, name[PlatformCheckNames.ProcessorPrefix.Length..]),
+        _ when name.StartsWith(PlatformCheckNames.ProfileLanguagePrefix, StringComparison.Ordinal) =>
+            UiText.Format(Strings.SettingsCheckProfileLanguage, name[PlatformCheckNames.ProfileLanguagePrefix.Length..]),
         _ => name,
     };
 

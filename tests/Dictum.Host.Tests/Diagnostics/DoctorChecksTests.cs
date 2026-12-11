@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using System.Text.Json.Nodes;
 using Dictum.Core;
 using Dictum.Core.Audio;
 using Dictum.Core.Configuration;
@@ -253,6 +254,83 @@ public sealed class DoctorChecksTests : IDisposable
         Assert.Equal(HealthLevel.Error, checks.Single(c => c.Name == PlatformCheckNames.Daemon).Status.Level);
         Assert.Contains(checks, c => c.Name == PlatformCheckNames.Stt("s"));
     }
+
+    private const string LanguageHint = "Point the profile at a Whisper provider in Settings → Profiles, or set its language to auto.";
+
+    /// <summary>A profile's language list never reaches a model that detects the language itself; doctor says so.</summary>
+    [Fact]
+    public async Task AProfileWithALanguageOnAModelThatCannotBeToldGetsAWarningRow()
+    {
+        var checks = await DoctorChecks.RunAsync(Inputs(PluginConfig("en, de")) with { Catalog = TestCatalog.Create() }, _ct);
+
+        var row = checks.Single(c => c.Name == "language:p").Status;
+        Assert.Equal(HealthLevel.Warning, row.Level);
+        Assert.Equal(
+            "Test model can't be told the language. Profile p lists en, de. Test model ignores that list and picks one of its 2 languages by itself, "
+            + "so what you say can come out in a similar language. If the language matters, keep a Whisper model for this profile.",
+            row.Detail);
+        Assert.Equal(LanguageHint, row.Hint);
+    }
+
+    [Fact]
+    public async Task AProfileOnAutoGetsNoLanguageRow()
+    {
+        var checks = await DoctorChecks.RunAsync(Inputs(PluginConfig("auto")) with { Catalog = TestCatalog.Create() }, _ct);
+
+        Assert.DoesNotContain(checks, c => c.Name.StartsWith(PlatformCheckNames.ProfileLanguagePrefix, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AWhisperProfileGetsNoLanguageRow()
+    {
+        var config = Config("ggml-tiny.en.bin");
+        config.Profiles[0] = config.Profiles[0] with { Language = "de" };
+
+        var checks = await DoctorChecks.RunAsync(Inputs(config) with { Catalog = TestCatalog.Create() }, _ct);
+
+        Assert.DoesNotContain(checks, c => c.Name.StartsWith(PlatformCheckNames.ProfileLanguagePrefix, StringComparison.Ordinal));
+    }
+
+    /// <summary>A model a plugin the user added lists, whose plugin.json says it cannot be told; one that knows every language.</summary>
+    [Fact]
+    public async Task AYourOwnModelThatCannotBeToldWarnsToo()
+    {
+        var models = new JsonArray(new JsonObject
+        {
+            ["id"] = "m1",
+            ["title"] = "Own model",
+            ["languages"] = new JsonArray("*"),
+            ["setLanguage"] = false,
+            ["files"] = new JsonArray(new JsonObject
+            {
+                ["file"] = "own.bin",
+                ["url"] = "https://example.test/own.bin",
+                ["sha256"] = new string('0', 64),
+                ["size"] = 1,
+            }),
+        });
+        var folder = TestPlugins.Folder(_dir, id: "mine", models: models);
+        var config = new DictumConfig
+        {
+            Stt = { ["s"] = new PluginSttConfig { Plugin = "mine", Model = "m1" } },
+            Profiles = [new ProfileConfig { Id = "p", Name = "Talk", Stt = "s", Language = "uk" }],
+            Plugins = { ["mine"] = new PluginRegistration { Path = folder } },
+        };
+
+        var checks = await DoctorChecks.RunAsync(Inputs(config), _ct);
+
+        var row = checks.Single(c => c.Name == "language:p").Status;
+        Assert.Equal(
+            "Own model can't be told the language. Profile Talk lists uk. Own model ignores that list and picks a language by itself, "
+            + "so what you say can come out in a similar language. If the language matters, keep a Whisper model for this profile.",
+            row.Detail);
+    }
+
+    private static DictumConfig PluginConfig(string language) => new()
+    {
+        Stt = { ["s"] = new PluginSttConfig { Plugin = TestCatalog.PluginId, Model = TestCatalog.ModelId } },
+        Profiles = [new ProfileConfig { Id = "p", Stt = "s", Language = language }],
+    };
 
     private DoctorInputs Inputs(DictumConfig config) => new(
         _dir.File("config.json"),

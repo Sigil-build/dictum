@@ -32,7 +32,12 @@ public static class PlatformCheckNames
     /// <summary>Followed by the id of a configured processor.</summary>
     public const string ProcessorPrefix = "processor:";
 
+    /// <summary>Followed by the id of a profile whose language list its speech model cannot be told.</summary>
+    public const string ProfileLanguagePrefix = "language:";
+
     public static string Stt(string id) => SttPrefix + id;
 
     public static string Processor(string id) => ProcessorPrefix + id;
+
+    public static string ProfileLanguage(string id) => ProfileLanguagePrefix + id;
 }

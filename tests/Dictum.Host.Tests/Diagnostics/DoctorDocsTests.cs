@@ -32,6 +32,7 @@ public sealed class DoctorDocsTests
         ["stt:local"] = "speech-recognition",
         ["stt:openai"] = "speech-recognition",
         ["processor:llm"] = "llm-cleanup",
+        ["language:p"] = "model-language",
         ["something new"] = "doctor",
     };
 

@@ -581,6 +581,9 @@
   <data name="SettingsCheckProcessor" xml:space="preserve">
     <value>Processor {0}</value>
   </data>
+  <data name="SettingsCheckProfileLanguage" xml:space="preserve">
+    <value>Language of profile {0}</value>
+  </data>
   <data name="SettingsHistorySearch" xml:space="preserve">
     <value>Search dictations</value>
   </data>

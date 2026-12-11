@@ -18,6 +18,11 @@ public static class DoctorDocs
             return DocsAnchors.Troubleshooting.SpeechRecognition;
         }
 
+        if (checkName.StartsWith(PlatformCheckNames.ProfileLanguagePrefix, StringComparison.Ordinal))
+        {
+            return DocsAnchors.Troubleshooting.ModelLanguage;
+        }
+
         if (checkName.StartsWith(PlatformCheckNames.ProcessorPrefix, StringComparison.Ordinal))
         {
             return DocsAnchors.Troubleshooting.LlmCleanup;
