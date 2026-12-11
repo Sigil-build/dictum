@@ -42,6 +42,16 @@ public class AppPathsTests
     }
 
     [Fact]
+    public void ThePluginsFolderIsInTheDownloadsFolder()
+    {
+        using var downloads = new TempDirectory();
+        var paths = new AppPaths("c", "d").WithDownloads(downloads.Path);
+
+        Assert.Equal(Path.Combine(downloads.Path, "plugins"), paths.PluginsDirectory);
+        Assert.Equal(Path.Combine("d", "plugins"), new AppPaths("c", "d").PluginsDirectory);
+    }
+
+    [Fact]
     public void ModelsFollowTheDownloadsFolder()
     {
         using var downloads = new TempDirectory();

@@ -94,6 +94,18 @@ internal sealed class PluginProgramFiles
     }
 
     /// <summary>
+    /// Every file under <paramref name="folder"/>, as the record of one of Dictum's own plugins holds them, but for
+    /// <paramref name="except"/>, a path relative to the folder. Listing never throws, as <see cref="List"/> does not.
+    /// </summary>
+    public static PluginProgramFiles All(string folder, string except)
+    {
+        var files = new Dictionary<string, Func<string>>(Paths);
+        Walk(folder, new DirectoryInfo(folder), files, isFolder: true);
+        files.Remove(except);
+        return new PluginProgramFiles(files);
+    }
+
+    /// <summary>
     /// The link that the entry is, or that a folder on the way to it is; null when there is none. The plugin's folder itself
     /// may be a link: it is where the user keeps the plugin.
     /// </summary>

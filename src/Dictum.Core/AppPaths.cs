@@ -50,6 +50,9 @@ public sealed class AppPaths
 
     public string ModelsDirectory => Path.Combine(DownloadsDirectory, "models");
 
+    /// <summary>Dictum's own plugins, one folder per version: <c>plugins/&lt;id&gt;/&lt;version&gt;</c>, beside the models.</summary>
+    public string PluginsDirectory => Path.Combine(DownloadsDirectory, "plugins");
+
     public string HistoryFile => Path.Combine(DataDirectory, "history.jsonl");
 
     /// <summary>Downloads that dictum-gui has not finished yet, so a restart continues them.</summary>

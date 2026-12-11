@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Dictum.Core.Diagnostics;
 using Dictum.Plugins;
+using Dictum.Setup;
 using Dictum.Testing;
 
 namespace Dictum.Core.Tests.Plugins;
@@ -257,7 +258,7 @@ public sealed class PluginTrustStoreTests : IDisposable
         var (otherFolder, otherProgram) = Plugin("b");
         NewStore().Confirm("a", folder, program);
         var newer = JsonNode.Parse(File.ReadAllText(TrustFile))!;
-        newer["version"] = 2;
+        newer["version"] = 3;
         File.WriteAllText(TrustFile, newer.ToJsonString());
         var before = File.ReadAllBytes(TrustFile);
         var store = NewStore();
@@ -296,7 +297,7 @@ public sealed class PluginTrustStoreTests : IDisposable
     public void ANewerTrustFileRefusesAConfirmationBeforeItIsPrepared()
     {
         var (folder, program) = Plugin("a");
-        File.WriteAllText(TrustFile, """{"version":2,"custom":{}}""");
+        File.WriteAllText(TrustFile, """{"version":3,"custom":{}}""");
 
         var error = Assert.Throws<PluginTrustException>(() => NewStore().Prepare("a", folder, program));
 
@@ -313,7 +314,7 @@ public sealed class PluginTrustStoreTests : IDisposable
         var (folder, program) = Plugin("a");
         var newer = new JsonObject
         {
-            ["version"] = 2,
+            ["version"] = 3,
             ["custom"] = new JsonObject
             {
                 ["a"] = new JsonObject
@@ -330,7 +331,7 @@ public sealed class PluginTrustStoreTests : IDisposable
 
         Assert.Equal(PluginTrust.NotConfirmed, store.Check("a", folder, program).Trust);
         var warning = Assert.Single(_log.Lines, l => l.Level == LogLevel.Warning);
-        Assert.Contains("was written by a newer Dictum (file version 2; this one reads 1)", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("was written by a newer Dictum (file version 3; this one reads 2)", warning.Message, StringComparison.Ordinal);
 
         Assert.Throws<PluginTrustException>(() => store.Confirm("a", folder, program));
         store.Forget("a");
@@ -360,7 +361,7 @@ public sealed class PluginTrustStoreTests : IDisposable
         var error = Assert.Throws<PluginTrustException>(() => store.Confirm("a", folder, program));
         store.Forget("a");
 
-        Assert.Contains($"(file version {version}; this one reads 1)", error.Message, StringComparison.Ordinal);
+        Assert.Contains($"(file version {version}; this one reads 2)", error.Message, StringComparison.Ordinal);
         Assert.Equal(before, File.ReadAllBytes(TrustFile));
     }
 
@@ -803,5 +804,114 @@ public sealed class PluginTrustStoreTests : IDisposable
         File.WriteAllText(file, "abc");
 
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", PluginTrustStore.HashFile(file));
+    }
+
+    // Official plugins: every file under the version folder, the marker aside, keyed by id and version, not by folder.
+    private string Official(string name = "official")
+    {
+        var folder = Path.Combine(_temp.Path, name, "1.0.0");
+        Put(folder, "plugin.json", "{}");
+        Put(folder, "plugin.exe", "program");
+        Put(folder, Path.Combine("lib", "model.dll"), "library");
+        Put(folder, PluginFiles.MarkerFile, "");
+        return folder;
+    }
+
+    [Fact]
+    public void AnOfficialRecordConfirmsTheSameFiles()
+    {
+        var folder = Official();
+        NewStore().RecordOfficial("test", "1.0.0", folder);
+
+        Assert.Equal(new PluginTrustResult(PluginTrust.Confirmed), NewStore().CheckOfficial("test", "1.0.0", folder));
+    }
+
+    [Fact]
+    public void AnOfficialRecordSeesAChangedAddedOrRemovedFile()
+    {
+        var changed = Official("changed");
+        var added = Official("added");
+        var removed = Official("removed");
+        var store = NewStore();
+        store.RecordOfficial("changed", "1.0.0", changed);
+        store.RecordOfficial("added", "1.0.0", added);
+        store.RecordOfficial("removed", "1.0.0", removed);
+
+        Put(changed, Path.Combine("lib", "model.dll"), "other");
+        Put(added, "extra.txt", "new");
+        File.Delete(Path.Combine(removed, "plugin.exe"));
+
+        Assert.Equal(Changed("lib/model.dll"), store.CheckOfficial("changed", "1.0.0", changed));
+        Assert.Equal(Changed("extra.txt"), store.CheckOfficial("added", "1.0.0", added));
+        Assert.Equal(Changed("plugin.exe"), store.CheckOfficial("removed", "1.0.0", removed));
+    }
+
+    [Fact]
+    public void TheMarkerIsNotPartOfTheRecord()
+    {
+        var folder = Official();
+        NewStore().RecordOfficial("test", "1.0.0", folder);
+
+        File.WriteAllText(Path.Combine(folder, PluginFiles.MarkerFile), "written again");
+
+        Assert.Equal(PluginTrust.Confirmed, NewStore().CheckOfficial("test", "1.0.0", folder).Trust);
+        Assert.DoesNotContain(PluginFiles.MarkerFile, File.ReadAllText(TrustFile), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOfficialRecordDoesNotDependOnTheFolder()
+    {
+        var folder = Official();
+        NewStore().RecordOfficial("test", "1.0.0", folder);
+        var copy = Path.Combine(_temp.Path, "moved", "1.0.0");
+        foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            Put(copy, Path.GetRelativePath(folder, file), File.ReadAllText(file));
+        }
+
+        Assert.Equal(PluginTrust.Confirmed, NewStore().CheckOfficial("test", "1.0.0", copy).Trust);
+    }
+
+    [Fact]
+    public void ARecordForAnotherVersionIsNotConfirmed()
+    {
+        var folder = Official();
+        NewStore().RecordOfficial("test", "1.0.0", folder);
+
+        Assert.Equal(PluginTrust.NotConfirmed, NewStore().CheckOfficial("test", "1.1.0", folder).Trust);
+        Assert.Equal(PluginTrust.NotConfirmed, NewStore().CheckOfficial("other", "1.0.0", folder).Trust);
+    }
+
+    [Fact]
+    public void AVersion1FileStillConfirmsItsCustomPlugins()
+    {
+        var (folder, program) = Plugin("a");
+        NewStore().Confirm("a", folder, program);
+        var v2 = JsonNode.Parse(File.ReadAllText(TrustFile))!.AsObject();
+        var v1 = new JsonObject { ["version"] = 1, ["custom"] = v2["custom"]!.DeepClone() };
+        File.WriteAllText(TrustFile, v1.ToJsonString());
+
+        Assert.Equal(PluginTrust.Confirmed, NewStore().Check("a", folder, program).Trust);
+
+        var (other, otherProgram) = Plugin("b");
+        NewStore().Confirm("b", other, otherProgram);
+        var written = JsonNode.Parse(File.ReadAllText(TrustFile))!;
+        Assert.Equal(2, (int)written["version"]!);
+        Assert.Equal(PluginTrust.Confirmed, NewStore().Check("a", folder, program).Trust);
+    }
+
+    [Fact]
+    public void ForgetOfficialLeavesCustomRecords()
+    {
+        var (folder, program) = Plugin("a");
+        var official = Official();
+        var store = NewStore();
+        store.Confirm("a", folder, program);
+        store.RecordOfficial("test", "1.0.0", official);
+
+        store.ForgetOfficial("test");
+
+        Assert.Equal(PluginTrust.NotConfirmed, store.CheckOfficial("test", "1.0.0", official).Trust);
+        Assert.Equal(PluginTrust.Confirmed, store.Check("a", folder, program).Trust);
     }
 }
