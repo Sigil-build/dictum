@@ -43,7 +43,9 @@ internal sealed record ProcessJson(string Text, string Input, IReadOnlyList<Stag
 
 internal sealed record DeviceJson(string Id, string Name, string HostApi, int Channels, double SampleRate, bool IsDefault);
 
-internal sealed record ModelJson(string Id, string Kind, string Title, string File, long Size, bool Installed, bool InCatalog);
+/// <param name="Plugin">The plugin that runs the model, for a model of a plugin; none for a Whisper or VAD model or a loose file.</param>
+/// <param name="SetLanguage">Whether the model takes the language Dictum asks for; false for one that always detects it.</param>
+internal sealed record ModelJson(string Id, string Kind, string Title, string File, long Size, bool Installed, bool InCatalog, string? Plugin = null, bool SetLanguage = true);
 
 /// <param name="Kind"><c>built-in</c> or <c>custom</c> (a plugin the user added).</param>
 internal sealed record PluginJson(string Id, string Name, string? Version, string Kind, string? Path, string State);

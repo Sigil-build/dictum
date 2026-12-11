@@ -294,7 +294,7 @@ internal static class InitCommand
         ISecretStore secrets,
         CancellationToken ct)
     {
-        using var http = FileDownloader.CreateHttpClient(CliApp.UserAgent);
+        using var http = CliContext.DownloadClient();
         using var view = new SetupProgressView(context.Error, redraw: !Console.IsErrorRedirected);
         var paths = context.Paths.WithDownloads(plan.Config.General.DownloadsDirectory);
         await new SetupRunner(new FileDownloader(http), paths, CliContext.Catalog, context.OfficialPlugins(paths))

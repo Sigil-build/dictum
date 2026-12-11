@@ -56,6 +56,9 @@ internal sealed class CliContext : IAsyncDisposable
     /// <summary>The catalog every command and every host this CLI makes reads; tests set one that serves local files.</summary>
     internal static Catalog Catalog { get; set; } = Dictum.Setup.Catalog.BuiltIn;
 
+    /// <summary>The client <c>init</c> and <c>models pull</c> download through; tests set one that serves files from memory.</summary>
+    internal static Func<HttpClient> DownloadClient { get; set; } = () => FileDownloader.CreateHttpClient(CliApp.UserAgent);
+
     /// <summary>The OS paths, with the downloads folder of the config as loaded (and as the daemon reloads it).</summary>
     public AppPaths Paths { get; }
 

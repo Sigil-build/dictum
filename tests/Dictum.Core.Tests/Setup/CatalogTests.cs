@@ -133,6 +133,19 @@ public partial class CatalogTests
         Assert.False(catalog.Get("m").SetLanguage);
     }
 
+    /// <summary>
+    /// A model a plugin the user added lists may name a plugin id the catalog also has; it brings no catalog plugin,
+    /// since the user's own plugin runs it.
+    /// </summary>
+    [Fact]
+    public void PluginsForCountsOnlyTheCatalogsOwnModels()
+    {
+        var catalog = Sample(PinnedArchives("p", "1.0.0"), id: "p");
+        var own = catalog.Get("m") with { Id = "own", Title = "Own" };
+
+        Assert.Empty(catalog.PluginsFor([own]));
+    }
+
     [Fact]
     public void UnderstandsAListOnlyWhenItKnowsEveryCode()
     {

@@ -176,9 +176,12 @@ public sealed class Catalog
     public IReadOnlyList<CatalogEntry> ModelsOf(string pluginId) =>
         [.. Entries.Where(e => e.Kind == CatalogKind.PluginModel && string.Equals(e.Plugin, pluginId, StringComparison.Ordinal))];
 
-    /// <summary>The distinct catalog plugins that run the plugin models among <paramref name="entries"/>, in order.</summary>
+    /// <summary>
+    /// The distinct catalog plugins that run the plugin models among <paramref name="entries"/>, in order. Only the
+    /// catalog's own entries count: a model of a plugin the user added may name a plugin id the catalog also has.
+    /// </summary>
     public IReadOnlyList<CatalogPlugin> PluginsFor(IEnumerable<CatalogEntry> entries) =>
-        [.. entries.Where(e => e.Plugin is not null).Select(e => e.Plugin!).Distinct(StringComparer.Ordinal)
+        [.. entries.Where(e => e.Plugin is not null && Equals(Find(e.Id), e)).Select(e => e.Plugin!).Distinct(StringComparer.Ordinal)
             .Select(id => FindPlugin(id)).OfType<CatalogPlugin>()];
 
     private static void Check(CatalogEntry entry, IReadOnlyList<CatalogPlugin> plugins)

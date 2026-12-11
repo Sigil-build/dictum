@@ -235,14 +235,14 @@ Usage: `dictum models <command>`
 
 | Command | Description |
 | --- | --- |
-| [`list`](#models-list) | Show catalog models, whether they are installed, and other model files in the models directory |
-| [`pull`](#models-pull) | Download models into the models directory (resumes after interruptions, checks SHA-256) |
+| [`list`](#models-list) | Show catalog models, the models of plugins you added, whether they are installed, and other model files in the models directory |
+| [`pull`](#models-pull) | Download models, and the plugin a model runs on, into the downloads folder (resumes after interruptions, checks SHA-256) |
 | [`folder`](#models-folder) | Print the folder that downloads go to, or choose another |
-| [`delete`](#models-delete) | Delete downloaded models that no profile uses |
+| [`delete`](#models-delete) | Delete downloaded models that no profile uses, and a plugin of Dictum's that no model needs any more |
 
 ## `dictum models list` {#models-list}
 
-Show catalog models, whether they are installed, and other model files in the models directory
+Show catalog models, the models of plugins you added, whether they are installed, and other model files in the models directory
 
 Usage: `dictum models list [options]`
 
@@ -253,13 +253,13 @@ Usage: `dictum models list [options]`
 
 ## `dictum models pull` {#models-pull}
 
-Download models into the models directory (resumes after interruptions, checks SHA-256)
+Download models, and the plugin a model runs on, into the downloads folder (resumes after interruptions, checks SHA-256)
 
 Usage: `dictum models pull <ids>...`
 
 | Argument | Description |
 | --- | --- |
-| `<ids>` | Catalog ids, e.g. whisper-small-q8 |
+| `<ids>` | Catalog ids, e.g. whisper-small-q8, or &lt;plugin&gt;/&lt;model&gt; for a model of a plugin you added |
 
 ## `dictum models folder` {#models-folder}
 
@@ -278,13 +278,13 @@ Usage: `dictum models folder [<path>] [options]`
 
 ## `dictum models delete` {#models-delete}
 
-Delete downloaded models that no profile uses
+Delete downloaded models that no profile uses, and a plugin of Dictum's that no model needs any more
 
 Usage: `dictum models delete <ids>...`
 
 | Argument | Description |
 | --- | --- |
-| `<ids>` | Catalog ids of downloaded models |
+| `<ids>` | Catalog ids, or &lt;plugin&gt;/&lt;model&gt;, of downloaded models |
 
 ## `dictum plugins` {#plugins}
 
