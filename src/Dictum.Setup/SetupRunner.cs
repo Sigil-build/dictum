@@ -50,14 +50,15 @@ public sealed class SetupRunner(FileDownloader downloader, AppPaths paths, Catal
 
     /// <summary>
     /// The archives to fetch for the plugins that run the plugin models among <paramref name="entries"/> and are not
-    /// installed, each for this system.
+    /// installed, and for <paramref name="also"/>, the plugins a plan names whose models are already in place; each for this system.
     /// </summary>
     /// <exception cref="DownloadException">A plugin has no archive for this system.</exception>
-    public static IReadOnlyList<(CatalogPlugin Plugin, CatalogFile Archive)> MissingArchives(Catalog catalog, IPluginInstaller plugins, IEnumerable<CatalogEntry> entries)
+    public static IReadOnlyList<(CatalogPlugin Plugin, CatalogFile Archive)> MissingArchives(
+        Catalog catalog, IPluginInstaller plugins, IEnumerable<CatalogEntry> entries, IEnumerable<CatalogPlugin>? also = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(plugins);
-        return [.. catalog.PluginsFor(entries).Where(p => !plugins.IsInstalled(p)).Select(p =>
+        return [.. catalog.PluginsFor(entries).Concat(also ?? []).DistinctBy(p => p.Id, StringComparer.Ordinal).Where(p => !plugins.IsInstalled(p)).Select(p =>
             (p, p.Archive(RuntimeIds.Current) ?? throw new DownloadException($"{p.Title} has no build for {RuntimeIds.Current}.")))];
     }
 
@@ -65,10 +66,19 @@ public sealed class SetupRunner(FileDownloader downloader, AppPaths paths, Catal
     /// The configured downloads folder is missing, a plugin has no build for this system, there is not enough space, a
     /// download failed, or a plugin could not be installed.
     /// </exception>
-    public async Task DownloadAsync(IReadOnlyList<CatalogEntry> entries, long freeDiskBytes, IProgress<SetupEvent>? progress, CancellationToken ct)
+    public Task DownloadAsync(IReadOnlyList<CatalogEntry> entries, long freeDiskBytes, IProgress<SetupEvent>? progress, CancellationToken ct) =>
+        DownloadAsync(entries, [], freeDiskBytes, progress, ct);
+
+    /// <param name="pluginsToInstall">Plugins to install even when none of <paramref name="entries"/> needs them, such as a plan's.</param>
+    /// <exception cref="DownloadException">
+    /// The configured downloads folder is missing, a plugin has no build for this system, there is not enough space, a
+    /// download failed, or a plugin could not be installed.
+    /// </exception>
+    public async Task DownloadAsync(
+        IReadOnlyList<CatalogEntry> entries, IReadOnlyList<CatalogPlugin> pluginsToInstall, long freeDiskBytes, IProgress<SetupEvent>? progress, CancellationToken ct)
     {
         DownloadsFolder.EnsureAvailable(paths);
-        var archives = MissingArchives(catalog, plugins, entries);
+        var archives = MissingArchives(catalog, plugins, entries, pluginsToInstall);
         var missing = entries.Where(e => !ModelFiles.IsInstalled(paths, e)).ToList();
         var bytes = missing.Sum(e => e.Size) + archives.Sum(a => a.Archive.Size);
         var needed = bytes == 0 ? 0 : NeededFor(bytes);
@@ -118,7 +128,7 @@ public sealed class SetupRunner(FileDownloader downloader, AppPaths paths, Catal
         CancellationToken ct,
         Func<CancellationToken, Task>? beforeSave = null)
     {
-        await DownloadAsync(plan.Downloads, freeDiskBytes, progress, ct).ConfigureAwait(false);
+        await DownloadAsync(plan.Downloads, plan.Plugins ?? [], freeDiskBytes, progress, ct).ConfigureAwait(false);
         SetupPlanner.ThrowIfInvalid(plan.Config);
         if (beforeSave is not null)
         {

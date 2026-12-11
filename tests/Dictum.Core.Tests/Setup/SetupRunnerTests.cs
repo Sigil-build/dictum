@@ -263,6 +263,24 @@ public sealed class SetupRunnerTests : IDisposable
         Assert.Empty(http.Requests);
     }
 
+    /// <summary>
+    /// The model is in place but its plugin is not, as after an update that pins a newer plugin: the plan lists only the
+    /// plugin, and the run installs it, not just the model files there are none of.
+    /// </summary>
+    [Fact]
+    public async Task APlanWithOnlyAPluginToInstallInstallsIt()
+    {
+        var catalog = PluginCatalog();
+        var installer = new RecordingInstaller();
+        var http = Serving(1);
+        var plugin = catalog.FindPlugin(TestCatalog.PluginId)!;
+
+        await Runner(http, catalog, installer).RunAsync(new SetupPlan(DefaultConfig.Create(), [], [plugin]), Store, long.MaxValue, null, _ct);
+
+        Assert.Equal(["https://example.test/test.zip"], http.Requests.Select(r => r.Request.RequestUri!.ToString()));
+        Assert.Equal([plugin.Id], installer.Installed.Select(i => i.Id));
+    }
+
     /// <summary>Records each install and then counts the plugin as installed.</summary>
     private sealed class RecordingInstaller(bool installed = false) : IPluginInstaller
     {

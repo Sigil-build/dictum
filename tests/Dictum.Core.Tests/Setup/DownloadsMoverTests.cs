@@ -181,6 +181,28 @@ public sealed class DownloadsMoverTests : IDisposable
         Assert.Equal(12, move.Bytes);
     }
 
+    /// <summary>
+    /// A plugin's program keeps its execute bit through a move: its trust check hashes content only, so a pull would
+    /// see nothing to repair, and the plugin would not start.
+    /// </summary>
+    [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    public async Task OnLinuxAMovedProgramKeepsItsExecuteBit()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux keeps an execute bit");
+        var plugin = Path.Combine(Current.PluginsDirectory, "test", "1.0.0");
+        Directory.CreateDirectory(plugin);
+        var program = Path.Combine(plugin, "run.sh");
+        File.WriteAllText(program, "#!/bin/sh\n");
+        File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var move = DownloadsMover.Plan(Current, NewFolder);
+
+        await DownloadsMover.CopyAsync(move, long.MaxValue, null, _ct);
+
+        var moved = Path.Combine(NewFolder, "plugins", "test", "1.0.0", "run.sh");
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(moved));
+    }
+
     private byte[] Model(string relative, int size)
     {
         var data = new byte[size];

@@ -105,6 +105,14 @@ public static class DownloadsMover
                 CreateFolder(Path.GetDirectoryName(target)!, createdFolders);
                 written.Add(target + MovingSuffix);
                 copied = await CopyFileAsync(source, target + MovingSuffix, copied, copiedBytes, ct).ConfigureAwait(false);
+
+                // A stream creates the copy with the default mode, so a plugin's program would lose its execute bit, and
+                // its trust check, which hashes content only, would not notice.
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(target + MovingSuffix, File.GetUnixFileMode(source));
+                }
+
                 File.Move(target + MovingSuffix, target, overwrite: true);
                 written.Add(target);
             }
