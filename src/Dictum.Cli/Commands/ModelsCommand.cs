@@ -44,7 +44,7 @@ internal static class ModelsCommand
             var entries = (parse.GetValue(ids) ?? []).Select(Catalog.BuiltIn.Get).ToList();
             using var http = FileDownloader.CreateHttpClient(CliApp.UserAgent);
             using var view = new SetupProgressView(context.Error, redraw: !Console.IsErrorRedirected);
-            var runner = new SetupRunner(new FileDownloader(http), context.Paths);
+            var runner = new SetupRunner(new FileDownloader(http), context.Paths, Catalog.BuiltIn, context.OfficialPlugins(context.Paths));
             await runner.DownloadAsync(entries, HardwareProbe.Detect(context.Paths).FreeDiskBytes, view, token).ConfigureAwait(false);
             foreach (var entry in entries)
             {

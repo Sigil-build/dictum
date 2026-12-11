@@ -104,7 +104,7 @@ public sealed class PluginsCommandTests : IDisposable
         var trustFile = AppPaths.FromEnvironment().PluginTrustFile;
         var saved = File.Exists(trustFile) ? File.ReadAllBytes(trustFile) : null;
         Directory.CreateDirectory(Path.GetDirectoryName(trustFile)!);
-        File.WriteAllText(trustFile, """{"version":2,"custom":{}}""");
+        File.WriteAllText(trustFile, """{"version":3,"custom":{}}""");
         try
         {
             var (code, _, error) = await RunAsync("add", folder, "--yes");
@@ -112,7 +112,7 @@ public sealed class PluginsCommandTests : IDisposable
             Assert.Equal(1, code);
             Assert.Contains($"error: {trustFile} was written by a newer Dictum", error, StringComparison.Ordinal);
             Assert.Contains("hint: Update Dictum, then confirm the plugin again.", error, StringComparison.Ordinal);
-            Assert.Equal("""{"version":2,"custom":{}}""", File.ReadAllText(trustFile));
+            Assert.Equal("""{"version":3,"custom":{}}""", File.ReadAllText(trustFile));
             Assert.Empty(LoadConfig().Plugins);
             Assert.False(File.Exists(Path.Combine(folder, Ran)), "the plugin ran before Dictum refused");
         }

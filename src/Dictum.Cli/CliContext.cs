@@ -61,6 +61,9 @@ internal sealed class CliContext : IAsyncDisposable
 
     public DictumLog Log { get; }
 
+    /// <summary>Dictum's own plugins in the downloads folder of <paramref name="paths"/>, their records in this data folder.</summary>
+    public OfficialPlugins OfficialPlugins(AppPaths paths) => new(paths, new PluginTrustStore(Paths.PluginTrustFile, Log), Log);
+
     public ConfigStore Store { get; }
 
     public TextWriter Out { get; }

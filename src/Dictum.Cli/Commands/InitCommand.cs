@@ -82,7 +82,7 @@ internal static class InitCommand
                 words,
                 ForceCpu: parse.GetValue(gpu) == GpuCpu,
                 DownloadsDirectory: chosenDownloads ?? defaults.DownloadsDirectory);
-            var plan = SetupPlanner.Plan(current, answers, catalog, e => ModelFiles.IsInstalled(paths, e));
+            var plan = SetupPlanner.Plan(current, answers, catalog, e => ModelFiles.IsInstalled(paths, e), context.OfficialPlugins(paths).IsInstalled);
             if (!ConfirmDownloads(context, prompt, interactive, plan))
             {
                 return ExitCodes.Success;
@@ -296,7 +296,8 @@ internal static class InitCommand
     {
         using var http = FileDownloader.CreateHttpClient(CliApp.UserAgent);
         using var view = new SetupProgressView(context.Error, redraw: !Console.IsErrorRedirected);
-        await new SetupRunner(new FileDownloader(http), context.Paths.WithDownloads(plan.Config.General.DownloadsDirectory))
+        var paths = context.Paths.WithDownloads(plan.Config.General.DownloadsDirectory);
+        await new SetupRunner(new FileDownloader(http), paths, Catalog.BuiltIn, context.OfficialPlugins(paths))
             .RunAsync(plan, context.Store, hardware.FreeDiskBytes, view, ct, beforeSave: pendingSecret is null
                 ? null
                 : c => pendingSecret.WriteAsync(secrets, c)).ConfigureAwait(false);

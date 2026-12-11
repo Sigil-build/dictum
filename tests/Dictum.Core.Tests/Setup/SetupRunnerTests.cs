@@ -53,7 +53,7 @@ public sealed class SetupRunnerTests : IDisposable
     {
         var gone = _dir.File("gone");
         var http = new FakeHttpHandler().Respond(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Data) });
-        var runner = new SetupRunner(new FileDownloader(http.Client(), [TimeSpan.Zero]), Paths.WithDownloads(gone));
+        var runner = new SetupRunner(new FileDownloader(http.Client(), [TimeSpan.Zero]), Paths.WithDownloads(gone), Catalog.BuiltIn, new RecordingInstaller());
 
         var ex = await Assert.ThrowsAsync<DownloadException>(() => runner.DownloadAsync([Entry()], long.MaxValue, null, _ct));
 
@@ -158,8 +158,128 @@ public sealed class SetupRunnerTests : IDisposable
     public void FormatsSizesInDecimalUnits(long bytes, string expected) =>
         Assert.Equal(expected, SetupRunner.Format(bytes));
 
-    private SetupRunner Runner(FakeHttpHandler http) =>
-        new(new FileDownloader(http.Client(), [TimeSpan.Zero]), Paths);
+    private SetupRunner Runner(FakeHttpHandler http, Catalog? catalog = null, RecordingInstaller? installer = null) =>
+        new(new FileDownloader(http.Client(), [TimeSpan.Zero]), Paths, catalog ?? Catalog.BuiltIn, installer ?? new RecordingInstaller());
+
+    private static readonly byte[] ArchiveBytes = [9, 8, 7, 6];
+    private static readonly byte[] ModelBytes = [1, 2, 3, 4, 5];
+    private static readonly byte[] TokenBytes = [6, 7];
+
+    private static Catalog PluginCatalog(string? rid = null)
+    {
+        var catalog = TestCatalog.Create(
+            archive: TestCatalog.Served("test.zip", ArchiveBytes),
+            modelFiles: [TestCatalog.Served("model.bin", ModelBytes), TestCatalog.Served("tokens.txt", TokenBytes)]);
+        return rid is null ? catalog : Catalog.Parse(CatalogWithRid(rid));
+    }
+
+    /// <summary>The plugin catalog with its one archive keyed by another system.</summary>
+    private static string CatalogWithRid(string rid)
+    {
+        var plugin = TestCatalog.Create().FindPlugin(TestCatalog.PluginId)!;
+        var archive = plugin.Archive(RuntimeIds.Current)!;
+        return $$"""
+            { "version": 2,
+              "entries": [ { "id": "test-model", "kind": "plugin-model", "plugin": "test", "title": "Test model", "languages": ["en"],
+                             "licence": { "name": "MIT", "url": "https://example.test" },
+                             "files": [ { "file": "model.bin", "url": "https://example.test/model.bin", "sha256": "{{archive.Sha256}}", "size": 3 } ] } ],
+              "plugins": [ { "id": "test", "title": "Test", "version": "1.0.0", "licence": { "name": "MIT", "url": "https://example.test" },
+                             "archives": { "{{rid}}": { "file": "a.zip", "url": "https://example.test/a.zip", "sha256": "{{archive.Sha256}}", "size": 3 } } } ] }
+            """;
+    }
+
+    /// <summary>Serves each URL its bytes, in whatever order they are asked for.</summary>
+    private static FakeHttpHandler Serving(int requests)
+    {
+        var files = new Dictionary<string, byte[]>
+        {
+            ["https://example.test/test.zip"] = ArchiveBytes,
+            ["https://example.test/model.bin"] = ModelBytes,
+            ["https://example.test/tokens.txt"] = TokenBytes,
+        };
+        var http = new FakeHttpHandler();
+        for (var i = 0; i < requests; i++)
+        {
+            http.Respond(r => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(files[r.RequestUri!.ToString()]) });
+        }
+
+        return http;
+    }
+
+    [Fact]
+    public async Task ThePluginArchiveComesBeforeTheModelFiles()
+    {
+        var catalog = PluginCatalog();
+        var installer = new RecordingInstaller();
+        var http = Serving(3);
+        var entry = catalog.Get(TestCatalog.ModelId);
+
+        await Runner(http, catalog, installer).DownloadAsync([entry], long.MaxValue, null, _ct);
+
+        Assert.Equal(
+            ["https://example.test/test.zip", "https://example.test/model.bin", "https://example.test/tokens.txt"],
+            http.Requests.Select(r => r.Request.RequestUri!.ToString()));
+        var plugin = catalog.FindPlugin(TestCatalog.PluginId)!;
+        Assert.Equal([(plugin.Id, PluginFiles.ArchivePath(Paths, plugin, plugin.Archive(RuntimeIds.Current)!))], installer.Installed);
+        Assert.True(ModelFiles.IsInstalled(Paths, entry));
+    }
+
+    [Fact]
+    public async Task AnInstalledPluginIsNotFetchedAgain()
+    {
+        var catalog = PluginCatalog();
+        var installer = new RecordingInstaller(installed: true);
+        var http = Serving(2);
+
+        await Runner(http, catalog, installer).DownloadAsync([catalog.Get(TestCatalog.ModelId)], long.MaxValue, null, _ct);
+
+        Assert.Equal(["https://example.test/model.bin", "https://example.test/tokens.txt"], http.Requests.Select(r => r.Request.RequestUri!.ToString()));
+        Assert.Empty(installer.Installed);
+    }
+
+    [Fact]
+    public async Task TheSpaceCheckCountsThePluginArchive()
+    {
+        var catalog = PluginCatalog();
+        var entry = catalog.Get(TestCatalog.ModelId);
+        var http = new FakeHttpHandler();
+        var free = SetupRunner.NeededBytes(Paths, [entry]);
+
+        await Assert.ThrowsAsync<DownloadException>(() => Runner(http, catalog).DownloadAsync([entry], free, null, _ct));
+
+        Assert.Empty(http.Requests);
+    }
+
+    [Fact]
+    public async Task APluginWithoutABuildForThisSystemIsRefused()
+    {
+        var catalog = PluginCatalog(rid: "other-rid");
+        var http = new FakeHttpHandler();
+
+        var error = await Assert.ThrowsAsync<DownloadException>(() =>
+            Runner(http, catalog).DownloadAsync([catalog.Get(TestCatalog.ModelId)], long.MaxValue, null, _ct));
+
+        Assert.Equal($"Test has no build for {RuntimeIds.Current}.", error.Message);
+        Assert.Empty(http.Requests);
+    }
+
+    /// <summary>Records each install and then counts the plugin as installed.</summary>
+    private sealed class RecordingInstaller(bool installed = false) : IPluginInstaller
+    {
+        private bool _installed = installed;
+
+        public List<(string Id, string Archive)> Installed { get; } = [];
+
+        public bool IsInstalled(CatalogPlugin plugin) => _installed;
+
+        public Task InstallAsync(CatalogPlugin plugin, string archive, CancellationToken ct)
+        {
+            Assert.True(File.Exists(archive));
+            Installed.Add((plugin.Id, archive));
+            _installed = true;
+            return Task.CompletedTask;
+        }
+    }
 
     private static CatalogEntry Entry() => new(
         "test",
