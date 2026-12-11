@@ -276,8 +276,19 @@ public sealed class ModelDownloads(FileDownloader downloader, AppPaths paths, Ca
                 throw new DownloadException($"Not enough disk space in {paths.ModelsDirectory}: {SetupRunner.Format(needed)} needed, {SetupRunner.Format(free)} free.");
             }
 
-            var progress = new SyncProgress<DownloadProgress>(p => Update(entry.Id, i => i with { Bytes = p.Bytes }));
-            await downloader.DownloadAsync(entry, paths.ResolveModel(entry.File), progress, cts.Token).ConfigureAwait(false);
+            long before = 0;
+            foreach (var (file, path) in ModelFiles.Targets(paths, entry))
+            {
+                if (!IsComplete(file, path))
+                {
+                    var offset = before;
+                    var progress = new SyncProgress<DownloadProgress>(p => Update(entry.Id, i => i with { Bytes = offset + p.Bytes }));
+                    await downloader.DownloadAsync(file, path, progress, cts.Token).ConfigureAwait(false);
+                }
+
+                before += file.Size;
+            }
+
             Update(entry.Id, i => i with { State = DownloadState.Done, Bytes = entry.Size });
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -355,19 +366,23 @@ public sealed class ModelDownloads(FileDownloader downloader, AppPaths paths, Ca
         }
     }
 
-    private string PartialPath(CatalogEntry entry) => FileDownloader.PartialPath(paths.ResolveModel(entry.File));
+    private static bool IsComplete(CatalogFile file, string path) => File.Exists(path) && new FileInfo(path).Length == file.Size;
 
-    private long PartialBytes(CatalogEntry entry)
-    {
-        var partial = PartialPath(entry);
-        return File.Exists(partial) ? new FileInfo(partial).Length : 0;
-    }
+    /// <summary>Bytes of the entry on disk: its finished files, and what the partial file of the others holds.</summary>
+    private long PartialBytes(CatalogEntry entry) =>
+        ModelFiles.Targets(paths, entry).Sum(t =>
+            IsComplete(t.File, t.Path) ? t.File.Size
+            : File.Exists(FileDownloader.PartialPath(t.Path)) ? new FileInfo(FileDownloader.PartialPath(t.Path)).Length
+            : 0);
 
     private void DeletePartial(CatalogEntry entry)
     {
         try
         {
-            File.Delete(PartialPath(entry));
+            foreach (var (_, path) in ModelFiles.Targets(paths, entry))
+            {
+                File.Delete(FileDownloader.PartialPath(path));
+            }
         }
         catch (IOException)
         {

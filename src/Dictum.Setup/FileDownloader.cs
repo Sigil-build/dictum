@@ -17,10 +17,10 @@ public sealed class DownloadException(string message, Exception? inner = null, b
 /// <summary>A file to download: its name for messages and progress, its URL, and the SHA-256 and size it must have.</summary>
 public sealed record DownloadSource(string Name, string Url, string Sha256, long Size)
 {
-    public static DownloadSource Of(CatalogEntry entry)
+    public static DownloadSource Of(CatalogFile file)
     {
-        ArgumentNullException.ThrowIfNull(entry);
-        return new DownloadSource(entry.File, entry.Url, entry.Sha256, entry.Size);
+        ArgumentNullException.ThrowIfNull(file);
+        return new DownloadSource(file.File, file.Url, file.Sha256, file.Size);
     }
 }
 
@@ -59,8 +59,8 @@ public sealed class FileDownloader(HttpClient http, IReadOnlyList<TimeSpan>? ret
         return client;
     }
 
-    public Task DownloadAsync(CatalogEntry entry, string target, IProgress<DownloadProgress>? progress, CancellationToken ct) =>
-        DownloadAsync(DownloadSource.Of(entry), target, progress, ct);
+    public Task DownloadAsync(CatalogFile file, string target, IProgress<DownloadProgress>? progress, CancellationToken ct) =>
+        DownloadAsync(DownloadSource.Of(file), target, progress, ct);
 
     public async Task DownloadAsync(DownloadSource entry, string target, IProgress<DownloadProgress>? progress, CancellationToken ct)
     {
@@ -90,8 +90,8 @@ public sealed class FileDownloader(HttpClient http, IReadOnlyList<TimeSpan>? ret
     }
 
     /// <summary>Whether the file at <paramref name="path"/> has the catalog's SHA-256; the file is never changed.</summary>
-    public static async Task<bool> MatchesAsync(CatalogEntry entry, string path, CancellationToken ct) =>
-        string.Equals(await HashAsync(path, ct).ConfigureAwait(false), entry.Sha256, StringComparison.OrdinalIgnoreCase);
+    public static async Task<bool> MatchesAsync(CatalogFile file, string path, CancellationToken ct) =>
+        string.Equals(await HashAsync(path, ct).ConfigureAwait(false), file.Sha256, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Where the download of <paramref name="target"/> collects its bytes until the hash is checked.</summary>
     public static string PartialPath(string target) => target + PartialSuffix;

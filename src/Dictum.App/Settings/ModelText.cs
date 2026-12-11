@@ -27,9 +27,9 @@ public static class ModelText
 
     /// <summary>Where the file comes from: the URL's host and repository ("huggingface.co/ggerganov/whisper.cpp").</summary>
     public static string Source(CatalogEntry entry) =>
-        Uri.TryCreate(entry.Url, UriKind.Absolute, out var url)
+        Uri.TryCreate(entry.Files[0].Url, UriKind.Absolute, out var url)
             ? string.Join('/', new[] { url.Host }.Concat(url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Take(RepositorySegments)))
-            : entry.Url;
+            : entry.Files[0].Url;
 
     /// <summary>"99 languages" for a multilingual model, otherwise the languages' own names.</summary>
     public static string Languages(CatalogEntry entry) =>

@@ -18,5 +18,5 @@ public class QueueProgressTests
         Assert.Equal(0.5, QueueProgress.Of([Item("a", 200, 100, DownloadState.Paused)]));
 
     private static QueuedDownload Item(string id, long size, long bytes, DownloadState state) =>
-        new(new CatalogEntry(id, CatalogKind.Whisper, id, $"{id}.bin", "https://example.invalid", "", size, new CatalogLicence("MIT", "https://example.invalid"), ["*"]), state, bytes);
+        new(new CatalogEntry(id, CatalogKind.Whisper, id, [new CatalogFile($"{id}.bin", "https://example.invalid", "", size)], new CatalogLicence("MIT", "https://example.invalid"), ["*"]), state, bytes);
 }

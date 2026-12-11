@@ -42,7 +42,7 @@ public sealed class WhisperDownloadHintTests : IDisposable
         Assert.Equal(
             HealthStatus.Error(
                 $"VAD model not found: {_paths.ResolveModel(vad.File)}",
-                $"Run 'dictum models pull {vad.Id}', which downloads {vad.Url}, or set \"vad\": false."),
+                $"Run 'dictum models pull {vad.Id}', which downloads {vad.Files[0].Url}, or set \"vad\": false."),
             status);
     }
 
@@ -53,7 +53,7 @@ public sealed class WhisperDownloadHintTests : IDisposable
 
         var status = await CheckAsync(new WhisperLocalSttConfig { Model = small.File });
 
-        Assert.Equal($"Run 'dictum models pull {small.Id}', which downloads {small.Url}.", status.Hint);
+        Assert.Equal($"Run 'dictum models pull {small.Id}', which downloads {small.Files[0].Url}.", status.Hint);
     }
 
     private Task<HealthStatus> CheckAsync(WhisperLocalSttConfig config) =>

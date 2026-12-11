@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Dictum.Plugins;
+using Dictum.Setup;
 
 namespace Dictum.Core.Tests.Plugins;
 
@@ -23,7 +24,7 @@ public sealed class PluginProtocolTests
     [InlineData("osx.14-x64", "osx", Architecture.X64, "osx-x64")]
     [InlineData("freebsd.14-x64", "freebsd", Architecture.X64, "freebsd.14-x64")]
     public void ASystemsRidFallsBackToThePortableOne(string runtimeRid, string os, Architecture architecture, string expected) =>
-        Assert.Equal(expected, PluginProtocol.PortableRid(runtimeRid, OSPlatform.Create(os), architecture));
+        Assert.Equal(expected, RuntimeIds.PortableRid(runtimeRid, OSPlatform.Create(os), architecture));
 
     [Fact]
     public void ThisSystemsRidIsPortable() =>

@@ -43,11 +43,11 @@ public sealed class ModelTextTests
     public void AModelOutsideTheListKeepsTheCatalogsWords()
     {
         var catalog = Catalog.Parse("""
-            { "version": 1, "entries": [
-              { "id": "x", "kind": "whisper", "title": "Whisper x: for y", "file": "x.bin", "url": "https://example.com/a/b/c/x.bin",
-                "sha256": "00", "size": 1, "languages": ["uk", "en"], "licence": { "name": "Apache-2.0", "url": "https://example.com" } },
-              { "id": "z", "kind": "whisper", "title": "Plain", "file": "z.bin", "url": "not a url",
-                "sha256": "00", "size": 1, "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.com" } } ] }
+            { "version": 2, "entries": [
+              { "id": "x", "kind": "whisper", "title": "Whisper x: for y", "files": [ { "file": "x.bin", "url": "https://example.com/a/b/c/x.bin",
+                "sha256": "00", "size": 1 } ], "languages": ["uk", "en"], "licence": { "name": "Apache-2.0", "url": "https://example.com" } },
+              { "id": "z", "kind": "whisper", "title": "Plain", "files": [ { "file": "z.bin", "url": "not a url",
+                "sha256": "00", "size": 1 } ], "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.com" } } ] }
             """);
 
         Assert.Equal(("Whisper x", "for y", "example.com/a/b", "Українська, English"),

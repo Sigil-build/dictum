@@ -165,10 +165,11 @@ public sealed class SetupRunnerTests : IDisposable
         "test",
         CatalogKind.Whisper,
         "Test model",
-        "test.bin",
-        "https://huggingface.co/x/y/resolve/0000000000000000000000000000000000000000/test.bin",
-        Convert.ToHexStringLower(SHA256.HashData(Data)),
-        Data.Length,
+        [new CatalogFile(
+            "test.bin",
+            "https://huggingface.co/x/y/resolve/0000000000000000000000000000000000000000/test.bin",
+            Convert.ToHexStringLower(SHA256.HashData(Data)),
+            Data.Length)],
         new CatalogLicence("MIT", "https://example.com"),
         ["*"]);
 

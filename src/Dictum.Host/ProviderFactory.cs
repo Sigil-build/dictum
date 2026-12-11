@@ -55,5 +55,5 @@ public sealed class ProviderFactory : IDisposable
 
     /// <summary>The catalog's id and URL for a model file, so that a missing model's hint names the pull that fetches it.</summary>
     private static ModelSource? CatalogSource(string file) =>
-        Catalog.BuiltIn.ForFile(file) is { } entry ? new ModelSource(entry.Id, entry.Url) : null;
+        Catalog.BuiltIn.ForFile(file) is { } entry ? new ModelSource(entry.Id, entry.Files[0].Url) : null;
 }

@@ -47,11 +47,19 @@ public sealed class SetupRunner(FileDownloader downloader, AppPaths paths)
 
         foreach (var entry in missing)
         {
-            var target = paths.ResolveModel(entry.File);
             progress?.Report(new DownloadStarted(entry));
             var forward = progress is null ? null : new SyncProgress<DownloadProgress>(p => progress.Report(new DownloadProgressed(p)));
-            await downloader.DownloadAsync(entry, target, forward, ct).ConfigureAwait(false);
-            progress?.Report(new DownloadFinished(entry, target));
+            foreach (var (file, path) in ModelFiles.Targets(paths, entry))
+            {
+                if (File.Exists(path) && new FileInfo(path).Length == file.Size)
+                {
+                    continue;
+                }
+
+                await downloader.DownloadAsync(file, path, forward, ct).ConfigureAwait(false);
+            }
+
+            progress?.Report(new DownloadFinished(entry, ModelFiles.Location(paths, entry)));
         }
     }
 

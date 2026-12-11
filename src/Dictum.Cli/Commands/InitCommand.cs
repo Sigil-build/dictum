@@ -265,7 +265,10 @@ internal static class InitCommand
         foreach (var download in plan.Downloads)
         {
             context.Error.WriteLine($"  {download.Title}, {SetupRunner.Format(download.Size)}, {download.Licence.Name} licence");
-            context.Error.WriteLine($"    from {download.Url}");
+            foreach (var file in download.Files)
+            {
+                context.Error.WriteLine($"    from {file.Url}");
+            }
         }
 
         if (interactive && !prompt.Confirm("Continue?", defaultValue: true))
