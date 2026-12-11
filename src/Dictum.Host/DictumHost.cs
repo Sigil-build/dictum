@@ -12,6 +12,7 @@ using Dictum.Core.Stt;
 using Dictum.Host.Daemon;
 using Dictum.Platform.Injection;
 using Dictum.Plugins;
+using Dictum.Setup;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Dictum.Host;
@@ -34,7 +35,8 @@ public sealed class DictumHost : IDictationEngine
     private DictationPipeline? _pipeline;
     private bool _disposed;
 
-    private DictumHost(AppPaths paths, ILog log, DictumConfig config, ISecretStore secrets, IActiveAppProvider? activeApp, Func<PluginHost>? plugins)
+    private DictumHost(
+        AppPaths paths, ILog log, DictumConfig config, ISecretStore secrets, IActiveAppProvider? activeApp, Func<PluginHost>? plugins, Catalog? catalog)
     {
         Paths = paths;
         Log = log;
@@ -47,7 +49,7 @@ public sealed class DictumHost : IDictationEngine
             ? new FileAudioSource(file)
             : new PortAudioSource(log));
         _services = services.BuildServiceProvider();
-        _providers = new ProviderFactory(paths, secrets, log, plugins, config.Plugins);
+        _providers = new ProviderFactory(paths, secrets, log, plugins, config.Plugins, catalog);
     }
 
     public AppPaths Paths { get; }
@@ -67,14 +69,16 @@ public sealed class DictumHost : IDictationEngine
     /// Runs the plugin providers, those made ad hoc included; it stays the caller's, and is asked for only when a plugin
     /// provider is made. Without it a plugin provider fails when it is used.
     /// </param>
+    /// <param name="catalog">Dictum's own plugins and the models they run; the built-in one by default.</param>
     public static DictumHost Create(
         AppPaths paths,
         ILog log,
         DictumConfig? config,
         ISecretStore? secrets = null,
         IActiveAppProvider? activeApp = null,
-        Func<PluginHost>? plugins = null) =>
-        new(paths, log, config ?? new DictumConfig(), secrets ?? new UnavailableSecretStore(), activeApp, plugins);
+        Func<PluginHost>? plugins = null,
+        Catalog? catalog = null) =>
+        new(paths, log, config ?? new DictumConfig(), secrets ?? new UnavailableSecretStore(), activeApp, plugins, catalog);
 
     /// <summary>The state cues on the default output device, for the daemon and the Settings sound test.</summary>
     public static ISoundPlayer CreateSoundPlayer(ILog log) => new SoundPlayer(log);

@@ -56,7 +56,7 @@ internal static class InitCommand
             var chosenDownloads = parse.GetValue(downloadsDir) is { } given ? ModelsCommand.ChosenFolder(given) : null;
             var paths = chosenDownloads is null ? context.Paths : context.Paths.WithDownloads(chosenDownloads);
             var hardware = HardwareProbe.Detect(paths);
-            var catalog = Catalog.BuiltIn;
+            var catalog = CliContext.Catalog;
             var defaults = SetupPlanner.Defaults(current, hardware, catalog, m => File.Exists(paths.ResolveModel(m)));
             context.Error.WriteLine(hardware.GpuName is null
                 ? "No GPU that Whisper can use was found; recommending a model that is fast on a CPU."
@@ -297,7 +297,7 @@ internal static class InitCommand
         using var http = FileDownloader.CreateHttpClient(CliApp.UserAgent);
         using var view = new SetupProgressView(context.Error, redraw: !Console.IsErrorRedirected);
         var paths = context.Paths.WithDownloads(plan.Config.General.DownloadsDirectory);
-        await new SetupRunner(new FileDownloader(http), paths, Catalog.BuiltIn, context.OfficialPlugins(paths))
+        await new SetupRunner(new FileDownloader(http), paths, CliContext.Catalog, context.OfficialPlugins(paths))
             .RunAsync(plan, context.Store, hardware.FreeDiskBytes, view, ct, beforeSave: pendingSecret is null
                 ? null
                 : c => pendingSecret.WriteAsync(secrets, c)).ConfigureAwait(false);

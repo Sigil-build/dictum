@@ -41,10 +41,10 @@ internal static class ModelsCommand
         var pull = new Command("pull", "Download models into the models directory (resumes after interruptions, checks SHA-256)") { ids };
         pull.SetAction((parse, ct) => CliApp.RunAsync(parse, async (context, token) =>
         {
-            var entries = (parse.GetValue(ids) ?? []).Select(Catalog.BuiltIn.Get).ToList();
+            var entries = (parse.GetValue(ids) ?? []).Select(CliContext.Catalog.Get).ToList();
             using var http = FileDownloader.CreateHttpClient(CliApp.UserAgent);
             using var view = new SetupProgressView(context.Error, redraw: !Console.IsErrorRedirected);
-            var runner = new SetupRunner(new FileDownloader(http), context.Paths, Catalog.BuiltIn, context.OfficialPlugins(context.Paths));
+            var runner = new SetupRunner(new FileDownloader(http), context.Paths, CliContext.Catalog, context.OfficialPlugins(context.Paths));
             await runner.DownloadAsync(entries, HardwareProbe.Detect(context.Paths).FreeDiskBytes, view, token).ConfigureAwait(false);
             foreach (var entry in entries)
             {
@@ -58,7 +58,7 @@ internal static class ModelsCommand
         var delete = new Command("delete", "Delete downloaded models that no profile uses") { deleteIds };
         delete.SetAction((parse, ct) => CliApp.RunAsync(parse, (context, _) =>
         {
-            var entries = (parse.GetValue(deleteIds) ?? []).Select(Catalog.BuiltIn.Get).ToList();
+            var entries = (parse.GetValue(deleteIds) ?? []).Select(CliContext.Catalog.Get).ToList();
             var config = context.TryLoadConfig();
             foreach (var entry in entries)
             {
@@ -187,14 +187,14 @@ internal static class ModelsCommand
 
     private static List<ModelJson> Rows(Core.AppPaths paths, bool includeHidden)
     {
-        var rows = Catalog.BuiltIn.Entries
+        var rows = CliContext.Catalog.Entries
             .Where(e => includeHidden || !e.Hidden)
             .Select(e => new ModelJson(e.Id, e.Kind.ToString().ToLowerInvariant(), e.Title, e.File, e.Size, ModelFiles.IsInstalled(paths, e), InCatalog: true))
             .ToList();
         if (Directory.Exists(paths.ModelsDirectory))
         {
             rows.AddRange(Directory.EnumerateFiles(paths.ModelsDirectory)
-                .Where(f => Path.GetExtension(f) is ".bin" or ".gguf" && Catalog.BuiltIn.ForFile(f) is null)
+                .Where(f => Path.GetExtension(f) is ".bin" or ".gguf" && CliContext.Catalog.ForFile(f) is null)
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .Select(f => new ModelJson(Path.GetFileName(f), "file", Path.GetFileName(f), Path.GetFileName(f), new FileInfo(f).Length, Installed: true, InCatalog: false)));
         }

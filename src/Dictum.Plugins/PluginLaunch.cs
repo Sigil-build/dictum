@@ -6,7 +6,7 @@ namespace Dictum.Plugins;
 /// </summary>
 /// <param name="Model">The <c>--model</c> path; none for a plugin started only to be asked who it is.</param>
 /// <param name="Cache">The plugin's folder in Dictum's own folders for what its program caches (<see cref="Core.AppPaths.PluginCacheDirectory"/>).</param>
-public sealed record PluginLaunch(string PluginId, string Name, string Version, string Folder, string Executable, string? Model, int? Threads, string Cache);
+public sealed record PluginLaunch(string PluginId, string Name, string Version, string Folder, string Executable, string? Model, int? Threads, string Cache, bool Official = false);
 
 /// <summary>How long a plugin may take to get ready, how often its health is asked, and how long it has to stop.</summary>
 public sealed record PluginTimings(TimeSpan StartTimeout, TimeSpan HealthPoll, TimeSpan StopGrace)

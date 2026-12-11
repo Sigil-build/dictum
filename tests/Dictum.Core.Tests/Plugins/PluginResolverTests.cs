@@ -1,5 +1,7 @@
 using Dictum.Core.Configuration;
+using Dictum.Core.Diagnostics;
 using Dictum.Plugins;
+using Dictum.Setup;
 using Dictum.Testing;
 
 namespace Dictum.Core.Tests.Plugins;
@@ -28,7 +30,7 @@ public sealed class PluginResolverTests : IDisposable
     [Fact]
     public void AnUnaddedPluginSaysHowToAddIt()
     {
-        var resolver = new PluginResolver(_paths, new Dictionary<string, PluginRegistration>());
+        var resolver = new PluginResolver(_paths, new Dictionary<string, PluginRegistration>(), Catalog.BuiltIn, Trust);
 
         var error = Assert.Throws<PluginUnavailableException>(() => resolver.Resolve(Config(ExistingModel())));
 
@@ -90,6 +92,7 @@ public sealed class PluginResolverTests : IDisposable
         WriteManifest(models: ["m1"]);
         var folder = Path.Combine(_paths.ModelsDirectory, "test", "m1");
         Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.bin"), "x");
 
         var launch = Resolver().Resolve(Config("m1"));
 
@@ -97,14 +100,21 @@ public sealed class PluginResolverTests : IDisposable
     }
 
     [Fact]
-    public void AMissingManifestModelSaysWhereItShouldBe()
+    public void AYourOwnModelNeedsEveryFileOfItsManifest()
     {
         WriteManifest(models: ["m1"]);
+        var missing = Assert.Throws<PluginUnavailableException>(() => Resolver().Resolve(Config("m1")));
+        var folder = Path.Combine(_paths.ModelsDirectory, "test", "m1");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "a.bin"), "too long");
 
-        var error = Assert.Throws<PluginUnavailableException>(() => Resolver().Resolve(Config("m1")));
+        var wrongSize = Assert.Throws<PluginUnavailableException>(() => Resolver().Resolve(Config("m1")));
 
-        Assert.Equal($"Model 'm1' of plugin 'test' is not in {Path.Combine(_paths.ModelsDirectory, "test", "m1")}.", error.Message);
-        Assert.Equal("Put its files there, or set the model to an absolute path.", error.Hint);
+        Assert.All([missing, wrongSize], error =>
+        {
+            Assert.Equal("Model 'm1' of plugin 'test' is not downloaded.", error.Message);
+            Assert.Equal("Run 'dictum models pull test/m1', or set the model to an absolute path.", error.Hint);
+        });
     }
 
     [Fact]
@@ -141,7 +151,7 @@ public sealed class PluginResolverTests : IDisposable
         WriteManifest();
         var model = ExistingModel();
         var registered = Path.Combine(_folder, "..", Path.GetFileName(_folder)) + Path.DirectorySeparatorChar;
-        var resolver = new PluginResolver(_paths, new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = registered } });
+        var resolver = new PluginResolver(_paths, new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = registered } }, Catalog.BuiltIn, Trust);
         var spelt = Path.Combine(_dir.Path, ".", Path.GetFileName(model));
 
         var launch = resolver.Resolve(Config(spelt));
@@ -152,7 +162,9 @@ public sealed class PluginResolverTests : IDisposable
     }
 
     private PluginResolver Resolver() =>
-        new(_paths, new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = _folder } });
+        new(_paths, new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = _folder } }, Catalog.BuiltIn, Trust);
+
+    private PluginTrustStore Trust => new(_paths.PluginTrustFile, NullLog.Instance);
 
     private static PluginSttConfig Config(string model) => new() { Plugin = "test", Model = model };
 
