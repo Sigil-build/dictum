@@ -165,16 +165,11 @@ public sealed class FileDownloaderTests : IDisposable
     private static FileDownloader Downloader(FakeHttpHandler http) =>
         new(http.Client(), [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero]);
 
-    private static CatalogEntry Entry(string? sha256 = null) => new(
-        "test",
-        CatalogKind.Whisper,
-        "Test model",
+    private static CatalogFile Entry(string? sha256 = null) => new(
         "test.bin",
         "https://huggingface.co/x/y/resolve/0000000000000000000000000000000000000000/test.bin",
         sha256 ?? Convert.ToHexStringLower(SHA256.HashData(Data)),
-        Data.Length,
-        new CatalogLicence("MIT", "https://example.com"),
-        ["*"]);
+        Data.Length);
 
     private static HttpResponseMessage Ok(byte[] data) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
 

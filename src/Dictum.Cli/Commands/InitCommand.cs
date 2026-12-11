@@ -56,7 +56,7 @@ internal static class InitCommand
             var chosenDownloads = parse.GetValue(downloadsDir) is { } given ? ModelsCommand.ChosenFolder(given) : null;
             var paths = chosenDownloads is null ? context.Paths : context.Paths.WithDownloads(chosenDownloads);
             var hardware = HardwareProbe.Detect(paths);
-            var catalog = Catalog.BuiltIn;
+            var catalog = CliContext.Catalog;
             var defaults = SetupPlanner.Defaults(current, hardware, catalog, m => File.Exists(paths.ResolveModel(m)));
             context.Error.WriteLine(hardware.GpuName is null
                 ? "No GPU that Whisper can use was found; recommending a model that is fast on a CPU."
@@ -67,8 +67,9 @@ internal static class InitCommand
             CheckLanguage(context, languageAnswer);
 
             var recommended = SetupPlanner.RecommendSpeechModel(hardware);
+            var plugins = context.OfficialPlugins(paths);
             var sttAnswer = parse.GetValue(stt)
-                ?? (interactive ? ChooseModel(prompt, catalog, languageAnswer, defaults, recommended) : defaults.SpeechModel);
+                ?? (interactive ? ChooseModel(prompt, catalog, plugins.IsInstalled, languageAnswer, defaults, recommended) : defaults.SpeechModel);
 
             var (server, pendingSecret) = AskCleanup(context, prompt, interactive, parse.GetValue(llm), parse.GetValue(llmModel), parse.GetValue(llmApiKey), current, defaults.Server);
             var words = await AskWordsAsync(prompt, interactive, parse.GetValue(vocabFile), token).ConfigureAwait(false);
@@ -82,7 +83,8 @@ internal static class InitCommand
                 words,
                 ForceCpu: parse.GetValue(gpu) == GpuCpu,
                 DownloadsDirectory: chosenDownloads ?? defaults.DownloadsDirectory);
-            var plan = SetupPlanner.Plan(current, answers, catalog, e => ModelFiles.IsInstalled(paths, e));
+            var plan = SetupPlanner.Plan(current, answers, catalog, e => ModelFiles.IsInstalled(paths, e), plugins.IsInstalled);
+            WarnIfTheLanguageCannotBeTold(context, catalog, sttAnswer, languageAnswer, plan.Config);
             if (!ConfirmDownloads(context, prompt, interactive, plan))
             {
                 return ExitCodes.Success;
@@ -137,10 +139,30 @@ internal static class InitCommand
     }
 
     /// <summary>Returns a catalog id, or null to keep the current model file.</summary>
-    private static string? ChooseModel(ConsolePrompt prompt, Catalog catalog, string language, SetupDefaults defaults, string recommended)
+    /// <remarks>
+    /// A plugin model is offered only when its plugin has a build for this system, and its size counts the plugin
+    /// when that still has to be downloaded.
+    /// </remarks>
+    private static string? ChooseModel(
+        ConsolePrompt prompt, Catalog catalog, Func<CatalogPlugin, bool> isPluginInstalled, string language, SetupDefaults defaults, string recommended)
     {
-        var models = catalog.Entries.Where(e => e is { Kind: CatalogKind.Whisper, Hidden: false } && e.Understands(language)).ToList();
-        var options = models.Select(m => $"{m.Title}, {SetupRunner.Format(m.Size)}{(m.Id == recommended ? " (recommended)" : "")}").ToList();
+        string? PluginPart(CatalogEntry model)
+        {
+            if (model.Plugin is null)
+            {
+                return "";
+            }
+
+            var plugin = catalog.FindPlugin(model.Plugin)!;
+            return isPluginInstalled(plugin) ? ""
+                : plugin.Archive(RuntimeIds.Current) is { } archive ? $" + {plugin.Title} plugin {SetupRunner.Format(archive.Size)}"
+                : null;
+        }
+
+        var models = catalog.Entries
+            .Where(e => e is { Kind: CatalogKind.Whisper or CatalogKind.PluginModel, Hidden: false } && e.Understands(language) && PluginPart(e) is not null)
+            .ToList();
+        var options = models.Select(m => $"{m.Title}, {SetupRunner.Format(m.Size)}{PluginPart(m)}{(m.Id == recommended ? " (recommended)" : "")}").ToList();
         if (defaults.KeptModelFile is { } kept)
         {
             options.Insert(0, $"Keep {kept} (current)");
@@ -253,19 +275,49 @@ internal static class InitCommand
     }
 
     /// <summary>Lists what the plan downloads and asks to go on; false when the answer is no.</summary>
+    /// <summary>
+    /// Said before the downloads, with --yes too: a model that cannot be told the language never hears the profile's
+    /// list. Naming the first profile, the one init sets up.
+    /// </summary>
+    private static void WarnIfTheLanguageCannotBeTold(CliContext context, Catalog catalog, string? model, string language, DictumConfig config)
+    {
+        if (model is null || LanguageList.Parse(language) is not { Count: > 0 } || catalog.Find(model) is not { SetLanguage: false } entry)
+        {
+            return;
+        }
+
+        var profile = config.Profiles[0];
+        context.Error.WriteLine($"warning: {LanguageWarning.Text(entry.Title, profile.Name ?? profile.Id, language, entry.Languages)}");
+    }
+
     private static bool ConfirmDownloads(CliContext context, ConsolePrompt prompt, bool interactive, SetupPlan plan)
     {
-        if (plan.Downloads.Count == 0)
+        var plugins = plan.Plugins ?? [];
+        if (plan.Downloads.Count == 0 && plugins.Count == 0)
         {
             context.Error.WriteLine("All model files are already in place.");
             return true;
         }
 
         context.Error.WriteLine($"Dictum will download {SetupRunner.Format(plan.DownloadBytes)}:");
+
+        // The plugin first, as it is installed first: its models are no use without it.
+        foreach (var plugin in plugins)
+        {
+            if (plugin.Archive(RuntimeIds.Current) is { } archive)
+            {
+                context.Error.WriteLine($"  {SetupRunner.ArchiveName(plugin)}, {SetupRunner.Format(archive.Size)}, {plugin.Licence.Name} licence");
+                context.Error.WriteLine($"    from {archive.Url}");
+            }
+        }
+
         foreach (var download in plan.Downloads)
         {
             context.Error.WriteLine($"  {download.Title}, {SetupRunner.Format(download.Size)}, {download.Licence.Name} licence");
-            context.Error.WriteLine($"    from {download.Url}");
+            foreach (var file in download.Files)
+            {
+                context.Error.WriteLine($"    from {file.Url}");
+            }
         }
 
         if (interactive && !prompt.Confirm("Continue?", defaultValue: true))
@@ -291,9 +343,10 @@ internal static class InitCommand
         ISecretStore secrets,
         CancellationToken ct)
     {
-        using var http = FileDownloader.CreateHttpClient(CliApp.UserAgent);
+        using var http = CliContext.DownloadClient();
         using var view = new SetupProgressView(context.Error, redraw: !Console.IsErrorRedirected);
-        await new SetupRunner(new FileDownloader(http), context.Paths.WithDownloads(plan.Config.General.DownloadsDirectory))
+        var paths = context.Paths.WithDownloads(plan.Config.General.DownloadsDirectory);
+        await new SetupRunner(new FileDownloader(http), paths, CliContext.Catalog, context.OfficialPlugins(paths))
             .RunAsync(plan, context.Store, hardware.FreeDiskBytes, view, ct, beforeSave: pendingSecret is null
                 ? null
                 : c => pendingSecret.WriteAsync(secrets, c)).ConfigureAwait(false);

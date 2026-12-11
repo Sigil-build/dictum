@@ -138,7 +138,7 @@
   <Thickness x:Key="settings.page.margin">16,4,32,24</Thickness>
   <Thickness x:Key="settings.title.margin">0,0,0,16</Thickness>
   <Thickness x:Key="settings.listPage.margin">16,4,8,16</Thickness>
-  <GridLength x:Key="settings.listPage.listWidth">180</GridLength>
+  <GridLength x:Key="settings.listPage.listWidth">200</GridLength>
   <Thickness x:Key="settings.listPage.editorMargin">0,48,16,0</Thickness>
   <!-- Labelled editor rows (FieldRow): the label column, and the narrowest field beside it before the field wraps under
        its label. -->

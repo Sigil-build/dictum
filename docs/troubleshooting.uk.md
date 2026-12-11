@@ -67,7 +67,8 @@ WARN config warnings        1 warning(s)
 | `secrets` | **Сховище секретів** | [API-ключі та сховище ключів](#secrets) |
 | `session`, `platform` | **Сеанс робочого столу**, **Платформа** | [Сеанс робочого столу](#desktop-session) |
 | `daemon` | **Демон** | [Демон](#daemon) |
-| `gpu`, `stt:<id>` | **Відеокарта**, **Розпізнавання мовлення &lt;id&gt;** | [Розпізнавання мовлення](#speech-recognition); для плагіна — [Плагін не запускається](#plugin) |
+| `gpu`, `stt:<id>` | **Відеокарта**, **Розпізнавання мовлення &lt;id&gt;** | [Розпізнавання мовлення](#speech-recognition); для плагіна — [Плагін не запускається](#plugin) або [Власні плагіни Dictum](#official-plugin) |
+| `language:<profile>` | **Мова профілю &lt;id&gt;** | [Модель, що сама вибирає мову](#model-language) |
 | `processor:<id>` | **Обробник &lt;id&gt;** | [Чищення тексту мовною моделлю](#llm-cleanup) |
 | — | **Значок у треї** | [Немає значка в треї](#tray-icon) |
 | — | **Індикатор диктування** | [Немає індикатора](#overlay) |
@@ -368,7 +369,7 @@ API-ключ сервера може бути в конфігурації трь
 
 Рядок `gpu` (**Відеокарта**) називає відеокарту, яку може використати Whisper, або пише `none that Whisper can use; speech recognition runs on the CPU`. Він завжди «OK»: він потрібен, щоб ви знали, де працює розпізнавання.
 
-Кожен постачальник розпізнавання має свій рядок `stt:<id>` (**Розпізнавання мовлення &lt;id&gt;**). Рядок плагіна пояснено в розділі [Плагін не запускається](#plugin). Для локального Whisper:
+Кожен постачальник розпізнавання має свій рядок `stt:<id>` (**Розпізнавання мовлення &lt;id&gt;**). Рядок плагіна пояснено в розділі [Плагін не запускається](#plugin), а власного плагіна Dictum — у розділі [Власні плагіни Dictum](#official-plugin). Для локального Whisper:
 
 `ggml-large-v3-turbo-q8_0.bin, runtime Vulkan on …`
 :   Усе гаразд: модель і те, на чому вона працює.
@@ -433,8 +434,8 @@ API-ключ сервера може бути в конфігурації трь
 `Plugin 'hello' has no model 'tiny'.` → `Its models: …; or set the model to an absolute path.`
 :   `model` постачальника — ідентифікатор, але `plugin.json` плагіна не має моделі з таким. Підказка називає ідентифікатори, які там є, або пише `It lists no models; set the model to an absolute path.` Візьміть один із них або повний шлях до моделі.
 
-`Model 'tiny' of plugin 'hello' is not in ….` → `Put its files there, or set the model to an absolute path.`
-:   Теки моделі, `models/hello/tiny` у [теці завантажень](reference/files.md#downloads-folder), немає. Ця версія Dictum не завантажує моделей плагінів: покладіть файли туди самі або вкажіть постачальнику повний шлях до моделі.
+`Model 'tiny' of plugin 'hello' is not downloaded.` → `Run 'dictum models pull hello/tiny', or set the model to an absolute path.`
+:   У теці моделі, `models/hello/tiny` у [теці завантажень](reference/files.md#downloads-folder), є не всі файли, які `plugin.json` перелічує для моделі, або не в повному розмірі. Виконайте команду: вона завантажить їх або продовжить завантаження, що спинилося. Для неї плагін має бути підтвердженим і незмінним, бо адреси називає `plugin.json`. Щоб узяти файли, які ви тримаєте деінде, вкажіть постачальнику повний шлях до моделі.
 
 Підтвердження:
 
@@ -512,6 +513,38 @@ API-ключ сервера може бути в конфігурації трь
 2026-11-02 10:42:17.015 +02:00 INFO Plugin hello (pid 4242) exited with code 1
 2026-11-02 10:42:17.016 +02:00 WARNING Plugin hello (pid 4242) stopped by itself with code 1; restarting it
 ```
+
+### Власні плагіни Dictum {#official-plugin}
+
+Модель із каталогу Dictum, яка не є Whisper, працює на одному з власних плагінів Dictum. `dictum init` і `dictum models pull <model>` завантажують плагін разом із моделлю з випусків Sigil-build на GitHub, перевіряють його SHA-256 і розпаковують у `plugins/<plugin id>/<version>` у [теці завантажень](reference/files.md#downloads-folder). Dictum записує кожен розпакований файл і перевіряє їх перед кожним запуском, як і для плагіна, який додаєте ви. Кожна версія Dictum запускає саме ту версію плагіна, яку називає її каталог. `dictum plugins list` показує кожен такий плагін як `official` разом із його станом.
+
+Рядок `stt:<id>` постачальника на такому плагіні каже:
+
+`Plugin … is not installed.` → `Run 'dictum models pull …'.`
+:   Плагіна немає в теці завантажень, або його завантаження не завершилося. Виконайте команду: вона завантажить плагін разом із моделлю.
+
+`Plugin … 0.9.0 is outdated; this Dictum needs 1.0.0.` → `Run 'dictum models pull …'.`
+:   Встановлено старішу версію плагіна, ще з часу до оновлення Dictum. Виконайте команду: вона встановить версію, потрібну цьому Dictum, і видалить стару.
+
+`Plugin … changed since Dictum installed it (…).` → `Run 'dictum models pull …' to download it again.`
+:   Файл установленого плагіна не той, що його розпакував Dictum, або в його теку додали файл. Повідомлення називає перший файл, що відрізняється. Dictum такий плагін не запускає. Виконайте команду: вона завантажить плагін знову й замінить його теку. Якщо зміна сталася, коли плагін уже працював, підказка буде `Download it again with 'dictum models pull'.`
+
+`Model … is not downloaded.` → `Run 'dictum models pull …'.`
+:   Плагін на місці, а файлів моделі — не всіх або не в повному розмірі: завантаження спинилося на півдорозі чи файл видалили. Виконайте команду: вона продовжить завантаження.
+
+`Model … runs on the … plugin, not ….` → `Check stt.<id>.model in config.json.`
+:   `model` постачальника — це каталожна модель іншого плагіна Dictum. Вкажіть у `plugin` постачальника той плагін, який називає повідомлення, або виберіть іншу модель.
+
+`dictum plugins add` відмовляє вашому плагіну з таким самим ідентифікатором: `… is one of Dictum's own plugins; give yours another id in its plugin.json.` `dictum plugins remove` відмовляє власному плагіну Dictum: він іде разом зі своєю останньою моделлю, коли ви виконуєте `dictum models delete <model>`.
+
+### Модель, що сама вибирає мову {#model-language}
+
+Whisper бере мову, яку вказує профіль, або вибирає одну зі списку профілю. Деяким моделям плагінів мову задати не можна взагалі: вони самі визначають її серед усіх мов, які знають, хоч би що перелічував профіль. Поруч зі схожими мовами, як-от українська й російська, сказане може вийти іншою з них. `dictum models list` пише про це після такої моделі: `· the language can't be set`.
+
+Рядок `language:<profile>` (**Мова профілю &lt;id&gt;**) — це попередження для профілю, який задає мову, відмінну від `auto`, і користується такою моделлю:
+
+`Test model can't be told the language. Profile Work lists uk, en. Test model ignores that list and picks one of its 25 languages by itself, so what you say can come out in a similar language. If the language matters, keep a Whisper model for this profile.` → `Point the profile at a Whisper provider in Settings → Profiles, or set its language to auto.`
+:   Диктування працює й так. Якщо текст виходить не тією мовою, виберіть для профілю постачальника Whisper у **Налаштування → Профілі**. Якщо модель вас влаштовує як є, задайте профілю мову `auto`, і рядок зникне. `dictum init` каже те саме, перш ніж завантажити таку модель.
 
 ## Чищення тексту мовною моделлю {#llm-cleanup}
 

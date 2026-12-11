@@ -8,14 +8,14 @@ public sealed class WhisperModelsTests : IDisposable
 {
     private const string CatalogJson = """
         {
-          "version": 1,
+          "version": 2,
           "entries": [
-            { "id": "small", "kind": "whisper", "title": "Whisper small, 8-bit: fast on a CPU", "file": "ggml-small-q8_0.bin",
-              "url": "https://example.org/small", "sha256": "00", "size": 5, "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.org" } },
-            { "id": "turbo", "kind": "whisper", "title": "Whisper large-v3-turbo, 8-bit: best quality, needs a GPU", "file": "ggml-large-v3-turbo-q8_0.bin",
-              "url": "https://example.org/turbo", "sha256": "00", "size": 7, "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.org" } },
-            { "id": "vad", "kind": "vad", "title": "Silero voice activity detector", "file": "ggml-silero-v6.2.0.bin",
-              "url": "https://example.org/vad", "sha256": "00", "size": 3, "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.org" } }
+            { "id": "small", "kind": "whisper", "title": "Whisper small, 8-bit: fast on a CPU", "files": [ { "file": "ggml-small-q8_0.bin",
+              "url": "https://example.org/small", "sha256": "00", "size": 5 } ], "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.org" } },
+            { "id": "turbo", "kind": "whisper", "title": "Whisper large-v3-turbo, 8-bit: best quality, needs a GPU", "files": [ { "file": "ggml-large-v3-turbo-q8_0.bin",
+              "url": "https://example.org/turbo", "sha256": "00", "size": 7 } ], "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.org" } },
+            { "id": "vad", "kind": "vad", "title": "Silero voice activity detector", "files": [ { "file": "ggml-silero-v6.2.0.bin",
+              "url": "https://example.org/vad", "sha256": "00", "size": 3 } ], "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.org" } }
           ]
         }
         """;

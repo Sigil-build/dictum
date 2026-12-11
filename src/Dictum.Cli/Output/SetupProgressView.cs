@@ -18,6 +18,9 @@ internal sealed class SetupProgressView(TextWriter output, bool redraw) : IProgr
             case DownloadStarted started:
                 output.WriteLine($"Downloading {started.Entry.Title} ({SetupRunner.Format(started.Entry.Size)})");
                 break;
+            case PluginDownloadStarted plugin:
+                output.WriteLine($"Downloading {plugin.Name} ({SetupRunner.Format(plugin.Plugin.Archive(RuntimeIds.Current)?.Size ?? 0)})");
+                break;
             case DownloadProgressed { Progress: var p }:
                 Bar(p.Bytes, p.Total);
                 break;

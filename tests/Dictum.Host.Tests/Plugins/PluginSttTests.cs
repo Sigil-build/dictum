@@ -6,6 +6,7 @@ using Dictum.Core.Diagnostics;
 using Dictum.Core.Http;
 using Dictum.Core.Stt;
 using Dictum.Plugins;
+using Dictum.Setup;
 using Dictum.Testing;
 using Dictum.TestPlugin;
 
@@ -264,7 +265,7 @@ public sealed class PluginSttTests : IAsyncDisposable
         var ct = TestContext.Current.CancellationToken;
         var resolver = new PluginResolver(
             new AppPaths(_dir.Path, _dir.Path),
-            new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = _dir.File("bad\0name") } });
+            new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = _dir.File("bad\0name") } }, Catalog.BuiltIn, _trust);
         var provider = new PluginStt(
             "p", new PluginSttConfig { Plugin = "test", Model = _dir.File("model.json") }, resolver, _host, new ConfigValueResolver(new FakeSecrets()), _log);
         _providers.Add(provider);
@@ -289,7 +290,7 @@ public sealed class PluginSttTests : IAsyncDisposable
         var model = TestPlugins.Model(_dir, new TestPluginBehaviour());
         var resolver = new PluginResolver(
             new AppPaths(_dir.Path, _dir.Path),
-            new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = folder } });
+            new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = folder } }, Catalog.BuiltIn, _trust);
         var provider = new PluginStt(
             "p", new PluginSttConfig { Plugin = "test", Model = model }, resolver, _host, new ConfigValueResolver(new FakeSecrets()), _log);
         _providers.Add(provider);
@@ -329,7 +330,7 @@ public sealed class PluginSttTests : IAsyncDisposable
         _trust.Confirm(launch.PluginId, folder, launch.Executable);
         var resolver = new PluginResolver(
             new AppPaths(_dir.Path, _dir.Path),
-            new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = folder } });
+            new Dictionary<string, PluginRegistration> { ["test"] = new() { Path = folder } }, Catalog.BuiltIn, _trust);
         var provider = new PluginStt("p", config, resolver, _host, new ConfigValueResolver(new FakeSecrets()), _log);
         _providers.Add(provider);
         return provider;

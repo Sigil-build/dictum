@@ -204,6 +204,7 @@ public sealed class SystemPageTests
     [InlineData("hotkeys", "Global hotkey")]
     [InlineData("paste (ydotool)", "Paste (ydotool)")]
     [InlineData("processor:cleanup", "Processor cleanup")]
+    [InlineData("language:talk", "Language of profile talk")]
     [InlineData("something new", "something new")]
     public void CheckNamesAreLocalisedAndUnknownOnesKept(string name, string shown) => Assert.Equal(shown, SystemPage.CheckName(name));
 

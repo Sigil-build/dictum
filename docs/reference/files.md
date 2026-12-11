@@ -35,13 +35,14 @@ On Windows, run `dictum` by its full path: see [The command line](../getting-sta
 | File | What it holds |
 | --- | --- |
 | `models/` | The speech models, unless you chose another [downloads folder](#downloads-folder). |
+| `plugins/` | Dictum's own plugins, unless you chose another [downloads folder](#downloads-folder). |
 | `history.jsonl` | Your recent dictations, one per line: the text as Whisper heard it and as it was pasted. Never the audio. The **History** field in Settings → **General** sets how many it keeps: 200 at first, and 0 turns history off. |
 | `logs/` | The log files: see [Logs](#logs). |
 | `downloads.json` | Downloads that have not finished, so that they continue after a restart. |
 | `setup.json` | The setup wizard's answers while its files download, so that a restart returns to the wizard. |
 | `update-check.json` | When the desktop app last asked GitHub for the newest version, what it found, and the last version it told you about, so that a restart does not tell you again. See [Check for updates](settings.md#check-for-updates). |
 | `updates/` | An update that **Update now** or `dictum update` downloads: a folder for each version, with its package (a new AppImage goes next to the old one instead) and the installer's `install.log`, and `pending.json`, the update that was started, so that the next start of Dictum says how it ended. A download that stopped continues from here. Dictum deletes the folders of versions up to the one that runs. See [How Dictum updates itself](../guides/update-and-remove.md#self-update). |
-| `plugin-trust.json` | The plugins you confirmed with `dictum plugins add`: for each, its folder, its program, and the SHA-256 of each of its files: `plugin.json`, the program and the files that its `program` lists. Dictum starts a plugin only while they all still match. See [Write a plugin](../guides/write-a-plugin.md#add). |
+| `plugin-trust.json` | The plugins you confirmed with `dictum plugins add`: for each, its folder, its program, and the SHA-256 of each of its files: `plugin.json`, the program and the files that its `program` lists. It also records Dictum's own plugins: for each, the version Dictum installed and the SHA-256 of every file it unpacked. Dictum starts a plugin only while they all still match. See [Write a plugin](../guides/write-a-plugin.md#add) and [Dictum's own plugins](../troubleshooting.md#official-plugin). |
 | `plugin-cache/` | A folder for each plugin, by its id, for what its program caches, such as Python's compiled modules, so that nothing of it lands in the plugin's own folder. Safe to delete while no plugin runs. See [Write a plugin](../guides/write-a-plugin.md#launch). |
 | `remote-desktop.token` | Linux on Wayland: the desktop's permission for Dictum to press Ctrl+V. Delete it, and the desktop asks again. |
 | `tray-icons/` | Linux: the images of the tray icon. |
@@ -53,7 +54,8 @@ Everything Dictum downloads goes into one folder: the data folder, unless you ch
 
 | File | What it holds |
 | --- | --- |
-| `models/` | The speech models, `ggml-*.bin`, and the voice activity detector. A speech model takes 265 MB to 875 MB. A plugin's model that a provider names by its id is in `models/<plugin id>/<model id>/`: see [Write a plugin](../guides/write-a-plugin.md#use). |
+| `models/` | The speech models, `ggml-*.bin`, and the voice activity detector. A speech model takes 265 MB to 875 MB. Every model a plugin runs has a folder of its own, `models/<plugin id>/<model id>/`: a model from Dictum's catalog, and one that `dictum models pull <plugin>/<model>` downloads for a plugin of yours. See [Write a plugin](../guides/write-a-plugin.md#use). |
+| `plugins/` | Dictum's own plugins, each in `plugins/<plugin id>/<version>/`, unpacked from the archive that Dictum's catalog names. Dictum keeps only the version it needs, and deletes the plugin with its last model. The plugins you add stay in their own folders. See [Dictum's own plugins](../troubleshooting.md#official-plugin). |
 
 The history, the logs and the files above stay in the data folder. One Dictum uses one downloads folder: a folder shared by two systems on one computer, or by two users, is not supported. If the folder is on a drive that is not connected, Dictum says so and downloads nothing until you connect the drive or choose another folder.
 

@@ -293,6 +293,13 @@ public class SetupPlannerTests
     /// <summary>Profiles hold lists, which records compare by reference; compare what would be written instead.</summary>
     private static string Serialized(ProfileConfig profile) => ConfigStore.Serialize(new DictumConfig { Profiles = [profile] });
 
+    private static string Serialized(SttConfig provider)
+    {
+        var config = new DictumConfig();
+        config.Stt["x"] = provider;
+        return ConfigStore.Serialize(config);
+    }
+
     [Theory]
     [InlineData(1L << 30, SetupPlanner.CpuModel)]
     [InlineData(8L << 30, SetupPlanner.GpuModel)]
@@ -331,5 +338,89 @@ public class SetupPlannerTests
         var plan = SetupPlanner.Plan(current, Answers(vocabulary: ["Nexus5", "nexus5", " SoftServe "]) with { ReplaceVocabulary = true }, Catalog, _ => true);
 
         Assert.Equal(["Nexus5", "SoftServe"], plan.Config.Profiles[0].Vocabulary);
+    }
+
+    private static readonly Catalog Plugins = Dictum.Testing.TestCatalog.Create();
+
+    private static SetupAnswers PluginAnswers(string language = "de") => Answers(language: language, speechModel: Dictum.Testing.TestCatalog.ModelId);
+
+    private static DictumConfig WithProvider(string id, SttConfig provider)
+    {
+        var config = DefaultConfig.Create();
+        config.Stt[id] = provider;
+        return config;
+    }
+
+    [Fact]
+    public void APluginModelGetsAProviderOfItsOwnAndTheFirstProfile()
+    {
+        var plan = SetupPlanner.Plan(DefaultConfig.Create(), PluginAnswers(), Plugins, _ => false, _ => false);
+
+        var provider = Assert.IsType<PluginSttConfig>(plan.Config.Stt["test"]);
+        Assert.Equal(("test", "test-model", (int?)null), (provider.Plugin, provider.Model, provider.Threads));
+        Assert.Equal(("test", "de"), (plan.Config.Profiles[0].Stt, plan.Config.Profiles[0].Language));
+        Assert.DoesNotContain(ConfigValidator.Validate(plan.Config), i => i.Severity == ConfigIssueSeverity.Error);
+    }
+
+    [Fact]
+    public void APluginModelLeavesAnExistingWhisperProviderAsItWas()
+    {
+        var current = DefaultConfig.Create();
+
+        var plan = SetupPlanner.Plan(current, PluginAnswers(), Plugins, _ => false, _ => false);
+
+        Assert.Equal(Serialized(current.Stt["local"]), Serialized(plan.Config.Stt["local"]));
+    }
+
+    [Fact]
+    public void AFreshSetupWithAPluginModelKeepsNoUnusedWhisperProvider()
+    {
+        var plan = SetupPlanner.Plan(null, PluginAnswers(), Plugins, _ => false, _ => false);
+
+        Assert.DoesNotContain(plan.Config.Stt.Values, s => s is WhisperLocalSttConfig);
+        Assert.Equal("test", Assert.Single(plan.Config.Profiles).Stt);
+    }
+
+    [Fact]
+    public void APluginModelDownloadsItsPluginButNoVad()
+    {
+        var plan = SetupPlanner.Plan(null, PluginAnswers(), Plugins, _ => false, _ => false);
+        var plugin = Plugins.FindPlugin("test")!;
+
+        Assert.Equal(["test-model"], plan.Downloads.Select(d => d.Id));
+        Assert.Equal(["test"], plan.Plugins!.Select(p => p.Id));
+        Assert.Equal(Plugins.Get("test-model").Size + plugin.Archive(RuntimeIds.Current)!.Size, plan.DownloadBytes);
+        Assert.Empty(SetupPlanner.Plan(null, PluginAnswers(), Plugins, _ => false, _ => true).Plugins!);
+    }
+
+    [Fact]
+    public void APluginModelKeepsTheThreadsOfItsProvider()
+    {
+        var current = WithProvider("test", new PluginSttConfig { Plugin = "test", Model = "old", Threads = 4 });
+
+        var plan = SetupPlanner.Plan(current, PluginAnswers(), Plugins, _ => false, _ => false);
+
+        var provider = Assert.IsType<PluginSttConfig>(plan.Config.Stt["test"]);
+        Assert.Equal(("test-model", (int?)4), (provider.Model, provider.Threads));
+    }
+
+    [Fact]
+    public void AProviderIdTakenByAnotherKindGetsThePluginPrefix()
+    {
+        var current = WithProvider("test", new WhisperLocalSttConfig { Model = "ggml-small-q8_0.bin" });
+
+        var plan = SetupPlanner.Plan(current, PluginAnswers(), Plugins, _ => false, _ => false);
+
+        Assert.IsType<WhisperLocalSttConfig>(plan.Config.Stt["test"]);
+        Assert.Equal("test", Assert.IsType<PluginSttConfig>(plan.Config.Stt["plugin-test"]).Plugin);
+        Assert.Equal("plugin-test", plan.Config.Profiles[0].Stt);
+    }
+
+    [Fact]
+    public void DefaultsOfferThePluginModelInUse()
+    {
+        var current = SetupPlanner.Plan(null, PluginAnswers(), Plugins, _ => true, _ => true).Config;
+
+        Assert.Equal("test-model", SetupPlanner.Defaults(current, new HardwareInfo(null, 1), Plugins, _ => false).SpeechModel);
     }
 }

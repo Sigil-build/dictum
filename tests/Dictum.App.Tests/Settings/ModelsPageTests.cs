@@ -46,19 +46,19 @@ public sealed class ModelsPageTests : IDisposable
 
     /// <summary>The built-in catalog's ids and files with small files, so a test can install and hash them.</summary>
     internal static Catalog TestCatalog() => Catalog.Parse($$"""
-        { "version": 1, "entries": [
+        { "version": 2, "entries": [
           {{Entry(Turbo, "Whisper large-v3-turbo, 8-bit: best quality, needs a GPU", TurboFile, TurboData, "35", "gpu")}},
           {{Entry(Medium, "Whisper medium, 8-bit: slower on a CPU, more accurate", "ggml-medium-q8_0.bin", MediumData, "19", "cpu")}},
           {{Entry(Small, "Whisper small, 8-bit: fast on a CPU", SmallFile, SmallData, "6.5", "cpu")}},
           {{Entry("whisper-tiny-en", "Whisper tiny, English only: for tests", "ggml-tiny.en.bin", TinyData, "1", "ci", hidden: true, languages: "\"en\"")}},
-          { "id": "vad-silero-6.2", "kind": "vad", "title": "Silero voice activity detector", "file": "ggml-silero-v6.2.0.bin",
-            "url": "https://huggingface.co/ggml-org/whisper-vad/resolve/abc/ggml-silero-v6.2.0.bin", "sha256": "{{Hash([1, 2, 3])}}", "size": 3,
+          { "id": "vad-silero-6.2", "kind": "vad", "title": "Silero voice activity detector", "files": [ { "file": "ggml-silero-v6.2.0.bin",
+            "url": "https://huggingface.co/ggml-org/whisper-vad/resolve/abc/ggml-silero-v6.2.0.bin", "sha256": "{{Hash([1, 2, 3])}}", "size": 3 } ],
             "languages": ["*"], "licence": { "name": "MIT", "url": "https://example.com" } } ] }
         """);
 
     private static string Entry(string id, string title, string file, byte[] data, string cost, string tier, bool hidden = false, string languages = "\"*\"") => $$"""
-        { "id": "{{id}}", "kind": "whisper", "title": "{{title}}", "file": "{{file}}",
-          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/abc/{{file}}", "sha256": "{{Hash(data)}}", "size": {{data.Length}},
+        { "id": "{{id}}", "kind": "whisper", "title": "{{title}}", "files": [ { "file": "{{file}}",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/abc/{{file}}", "sha256": "{{Hash(data)}}", "size": {{data.Length}} } ],
           "languages": [{{languages}}], "licence": { "name": "MIT", "url": "https://example.com" },
           "tier": "{{tier}}", "hidden": {{(hidden ? "true" : "false")}}, "relativeCost": {{cost}} }
         """;

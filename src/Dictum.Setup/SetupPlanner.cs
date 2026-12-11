@@ -41,10 +41,12 @@ public sealed record SetupAnswers(
 /// <param name="DownloadsDirectory">The downloads folder the current config names, or null for the data folder.</param>
 public sealed record SetupDefaults(string Language, string? SpeechModel, string? KeptModelFile, ExistingLlmServer? Server, string? DownloadsDirectory = null);
 
-/// <param name="Downloads">Catalog files that are not installed yet.</param>
-public sealed record SetupPlan(DictumConfig Config, IReadOnlyList<CatalogEntry> Downloads)
+/// <param name="Downloads">Catalog models that are not installed yet.</param>
+/// <param name="Plugins">Dictum's own plugins that those models need and that are not installed yet; null for none.</param>
+public sealed record SetupPlan(DictumConfig Config, IReadOnlyList<CatalogEntry> Downloads, IReadOnlyList<CatalogPlugin>? Plugins = null)
 {
-    public long DownloadBytes => Downloads.Sum(d => d.Size);
+    /// <summary>The models and the plugins' archives for this system, together.</summary>
+    public long DownloadBytes => Downloads.Sum(d => d.Size) + (Plugins ?? []).Sum(p => p.Archive(RuntimeIds.Current)?.Size ?? 0);
 }
 
 /// <summary>Turns the answers to <c>dictum init</c> and the current config into the config to write and the files to fetch.</summary>
@@ -65,6 +67,9 @@ public static class SetupPlanner
 
     /// <summary>Used when <see cref="SttId"/> already names a provider that is not a local Whisper.</summary>
     private const string FallbackSttId = "whisper-local";
+
+    /// <summary>Put before a plugin's id when the id already names a provider of another kind or plugin.</summary>
+    private const string PluginProviderPrefix = "plugin-";
 
     /// <summary>Offered when there is no profile to take the language from.</summary>
     private const string DefaultLanguage = "uk";
@@ -95,8 +100,14 @@ public static class SetupPlanner
             return new SetupDefaults(language, recommended, null, null);
         }
 
-        var whisper = current.Stt.TryGetValue(SpeechProviderId(current), out var stt) ? stt as WhisperLocalSttConfig : null;
         var downloads = current.General.DownloadsDirectory;
+        if (first is not null && current.Stt.GetValueOrDefault(first.Stt) is PluginSttConfig plugin
+            && catalog.Find(plugin.Model) is { Kind: CatalogKind.PluginModel } pluginModel && pluginModel.Plugin == plugin.Plugin)
+        {
+            return new SetupDefaults(language, pluginModel.Id, null, CurrentServer(current), downloads);
+        }
+
+        var whisper = current.Stt.TryGetValue(SpeechProviderId(current), out var stt) ? stt as WhisperLocalSttConfig : null;
         if (whisper is not null && catalog.ForFile(whisper.Model) is { Kind: CatalogKind.Whisper } entry)
         {
             return new SetupDefaults(language, entry.Id, null, CurrentServer(current), downloads);
@@ -139,23 +150,28 @@ public static class SetupPlanner
             ? new ExistingLlmServer(llm.BaseUrl, llm.Model, llm.ApiKey)
             : null;
 
-    /// <param name="isInstalled">Whether a catalog file is already in place (see <see cref="ModelFiles.IsInstalled"/>).</param>
-    public static SetupPlan Plan(DictumConfig? current, SetupAnswers answers, Catalog catalog, Func<CatalogEntry, bool> isInstalled)
+    /// <param name="isInstalled">Whether a catalog model is already in place (see <see cref="ModelFiles.IsInstalled"/>).</param>
+    /// <param name="isPluginInstalled">Whether one of Dictum's own plugins is installed; null counts none as installed.</param>
+    public static SetupPlan Plan(
+        DictumConfig? current,
+        SetupAnswers answers,
+        Catalog catalog,
+        Func<CatalogEntry, bool> isInstalled,
+        Func<CatalogPlugin, bool>? isPluginInstalled = null)
     {
-        var vad = catalog.Get(VadId);
+        ArgumentNullException.ThrowIfNull(catalog);
         var config = current is null ? DefaultConfig.Create() : ConfigStore.Parse(ConfigStore.Serialize(current));
         var sttId = SpeechProviderId(config);
         var whisper = config.Stt.TryGetValue(sttId, out var existing) ? existing as WhisperLocalSttConfig : null;
         var speech = ChooseSpeechModel(answers, catalog, canKeep: current is not null && whisper is not null);
-
-        var model = speech?.File ?? whisper!.Model;
-        config.Stt[sttId] = (whisper ?? new WhisperLocalSttConfig { Model = model }) with
+        if (speech is { Kind: CatalogKind.PluginModel })
         {
-            Model = model,
-            Vad = true,
-            VadModel = vad.File,
-            Runtime = answers.ForceCpu ? WhisperRuntime.Cpu : whisper?.Runtime ?? WhisperRuntime.Auto,
-        };
+            sttId = UsePluginModel(config, speech);
+        }
+        else
+        {
+            UseWhisperModel(config, sttId, whisper, speech?.File ?? whisper!.Model, catalog.Get(VadId), answers.ForceCpu);
+        }
 
         config.General = config.General with { DownloadsDirectory = answers.DownloadsDirectory };
         if (config.Profiles.Count == 0)
@@ -175,11 +191,55 @@ public static class SetupPlanner
             Pipeline = pipeline,
         };
 
+        if (current is null && speech is { Kind: CatalogKind.PluginModel })
+        {
+            DropUnusedWhisperProviders(config);
+        }
+
         // Checked here, before the summary, consent and any download, so a bad answer fails with the field that is wrong.
         ThrowIfInvalid(config);
 
-        CatalogEntry[] wanted = speech is null ? [vad] : [speech, vad];
+        if (speech is { Kind: CatalogKind.PluginModel })
+        {
+            var plugins = catalog.PluginsFor([speech]).Where(p => isPluginInstalled?.Invoke(p) != true).ToList();
+            return new SetupPlan(config, isInstalled(speech) ? [] : [speech], plugins);
+        }
+
+        CatalogEntry[] wanted = speech is null ? [catalog.Get(VadId)] : [speech, catalog.Get(VadId)];
         return new SetupPlan(config, [.. wanted.Where(e => !isInstalled(e))]);
+    }
+
+    private static void UseWhisperModel(DictumConfig config, string sttId, WhisperLocalSttConfig? whisper, string model, CatalogEntry vad, bool forceCpu) =>
+        config.Stt[sttId] = (whisper ?? new WhisperLocalSttConfig { Model = model }) with
+        {
+            Model = model,
+            Vad = true,
+            VadModel = vad.File,
+            Runtime = forceCpu ? WhisperRuntime.Cpu : whisper?.Runtime ?? WhisperRuntime.Auto,
+        };
+
+    /// <summary>
+    /// Points a provider named after the model's plugin at the model, keeping its threads, and returns its id. A Whisper
+    /// provider is never turned into a plugin one: when the id names a provider of another kind or plugin, the provider
+    /// is <c>plugin-&lt;id&gt;</c>.
+    /// </summary>
+    private static string UsePluginModel(DictumConfig config, CatalogEntry model)
+    {
+        var plugin = model.Plugin!;
+        var taken = config.Stt.GetValueOrDefault(plugin);
+        var id = taken is null || (taken is PluginSttConfig same && same.Plugin == plugin) ? plugin : PluginProviderPrefix + plugin;
+        var old = config.Stt.GetValueOrDefault(id) as PluginSttConfig;
+        config.Stt[id] = (old ?? new PluginSttConfig { Plugin = plugin, Model = model.Id }) with { Plugin = plugin, Model = model.Id };
+        return id;
+    }
+
+    /// <summary>A fresh setup on a plugin model keeps no Whisper provider that no profile uses, whose model would be missing.</summary>
+    private static void DropUnusedWhisperProviders(DictumConfig config)
+    {
+        foreach (var id in config.Stt.Where(p => p.Value is WhisperLocalSttConfig && config.Profiles.All(profile => profile.Stt != p.Key)).Select(p => p.Key).ToList())
+        {
+            config.Stt.Remove(id);
+        }
     }
 
     /// <summary>Throws with every error the validator finds; warnings pass.</summary>
@@ -201,7 +261,7 @@ public static class SetupPlanner
         }
 
         var speech = catalog.Get(id);
-        if (speech.Kind != CatalogKind.Whisper)
+        if (speech.Kind is not (CatalogKind.Whisper or CatalogKind.PluginModel))
         {
             throw new ConfigException($"'{speech.Id}' is not a speech model.");
         }

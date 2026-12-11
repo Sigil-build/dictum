@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../Dictum.Core/Dictum.Core.csproj" />
     <ProjectReference Include="../Dictum.Audio/Dictum.Audio.csproj" />
+    <ProjectReference Include="../Dictum.Setup/Dictum.Setup.csproj" />
   </ItemGroup>
 
   <ItemGroup>

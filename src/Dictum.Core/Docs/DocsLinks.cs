@@ -65,6 +65,9 @@ public static class DocsAnchors
         public const string Daemon = "daemon";
         public const string SpeechRecognition = "speech-recognition";
         public const string LlmCleanup = "llm-cleanup";
+
+        /// <summary>A profile's languages that its speech model cannot be told; doctor's <c>language:</c> rows link here.</summary>
+        public const string ModelLanguage = "model-language";
     }
 
     /// <summary>On <see cref="DocsPage.WritePlugin"/>.</summary>
@@ -110,6 +113,7 @@ public static class DocsLinks
         new(DocsPage.Troubleshooting, DocsAnchors.Troubleshooting.DesktopSession),
         new(DocsPage.Troubleshooting, DocsAnchors.Troubleshooting.Daemon),
         new(DocsPage.Troubleshooting, DocsAnchors.Troubleshooting.SpeechRecognition),
+        new(DocsPage.Troubleshooting, DocsAnchors.Troubleshooting.ModelLanguage),
         new(DocsPage.Troubleshooting, DocsAnchors.Troubleshooting.LlmCleanup),
         new(DocsPage.Privacy, null),
         new(DocsPage.WritePlugin, DocsAnchors.WritePlugin.Use),

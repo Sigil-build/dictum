@@ -18,12 +18,12 @@ public sealed class ModelDownloadsTests : IDisposable
     private AppPaths Paths => new(_dir.File("config"), _dir.File("data"));
 
     private static Catalog TestCatalog() => Catalog.Parse($$"""
-        { "version": 1, "entries": [
-          { "id": "a", "kind": "whisper", "title": "A", "file": "a.bin", "url": "https://example.com/a.bin",
-            "sha256": "{{Convert.ToHexStringLower(SHA256.HashData(DataA))}}", "size": {{DataA.Length}}, "languages": ["*"],
+        { "version": 2, "entries": [
+          { "id": "a", "kind": "whisper", "title": "A", "files": [ { "file": "a.bin", "url": "https://example.com/a.bin",
+            "sha256": "{{Convert.ToHexStringLower(SHA256.HashData(DataA))}}", "size": {{DataA.Length}} } ], "languages": ["*"],
             "licence": { "name": "MIT", "url": "https://example.com" } },
-          { "id": "b", "kind": "whisper", "title": "B", "file": "b.bin", "url": "https://example.com/b.bin",
-            "sha256": "{{Convert.ToHexStringLower(SHA256.HashData(DataB))}}", "size": {{DataB.Length}}, "languages": ["*"],
+          { "id": "b", "kind": "whisper", "title": "B", "files": [ { "file": "b.bin", "url": "https://example.com/b.bin",
+            "sha256": "{{Convert.ToHexStringLower(SHA256.HashData(DataB))}}", "size": {{DataB.Length}} } ], "languages": ["*"],
             "licence": { "name": "MIT", "url": "https://example.com" } } ] }
         """);
 
@@ -262,6 +262,25 @@ public sealed class ModelDownloadsTests : IDisposable
         }
 
         Assert.Empty(queue.Items);
+    }
+
+    [Fact]
+    public async Task AnEntryWithTwoFilesDownloadsBoth()
+    {
+        var catalog = Dictum.Testing.TestCatalog.Create(modelFiles:
+            [Dictum.Testing.TestCatalog.Served("model.bin", DataA), Dictum.Testing.TestCatalog.Served("tokens.txt", DataB)]);
+        var entry = catalog.Get(Dictum.Testing.TestCatalog.ModelId);
+        var http = new FakeHttpHandler().Respond(_ => Ok(DataA)).Respond(_ => Ok(DataB));
+        await using var queue = new ModelDownloads(new FileDownloader(http.Client(), [TimeSpan.Zero]), Paths, catalog, () => long.MaxValue);
+
+        queue.Enqueue([entry]);
+        await queue.WhenIdleAsync(_ct);
+
+        var targets = ModelFiles.Targets(Paths, entry);
+        Assert.Equal(DownloadState.Done, queue.Items[0].State);
+        Assert.Equal(DataA, File.ReadAllBytes(targets[0].Path));
+        Assert.Equal(DataB, File.ReadAllBytes(targets[1].Path));
+        Assert.Equal(entry.Size, queue.Items[0].Bytes);
     }
 
     private static HttpResponseMessage Ok(byte[] data) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };

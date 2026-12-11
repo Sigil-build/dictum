@@ -30,7 +30,7 @@ public sealed partial class ArchitectureTests
         [Processing] = [Core],
         [Setup] = [Core],
         [Updates] = [Core, Setup],
-        [Plugins] = [Core, Audio],
+        [Plugins] = [Core, Audio, Setup],
         [SttWhisper] = [Core, Audio],
         [SttOpenAi] = [Core, Audio],
         [Platform] = [Core],

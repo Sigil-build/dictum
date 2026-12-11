@@ -334,7 +334,15 @@ public sealed partial class ModelsPage : SettingsPage
         card.CheckText = null;
         try
         {
-            File.Delete(_services.Paths.ResolveModel(card.Entry.File));
+            var location = ModelFiles.Location(_services.Paths, card.Entry);
+            if (card.Entry.Plugin is null)
+            {
+                File.Delete(location);
+            }
+            else if (Directory.Exists(location))
+            {
+                Directory.Delete(location, recursive: true);
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -352,8 +360,19 @@ public sealed partial class ModelsPage : SettingsPage
         card.Busy = true;
         try
         {
-            var path = _services.Paths.ResolveModel(card.Entry.File);
-            var matches = await Task.Run(() => FileDownloader.MatchesAsync(card.Entry, path, CancellationToken.None));
+            var targets = ModelFiles.Targets(_services.Paths, card.Entry);
+            var matches = await Task.Run(async () =>
+            {
+                foreach (var (file, path) in targets)
+                {
+                    if (!await FileDownloader.MatchesAsync(file, path, CancellationToken.None).ConfigureAwait(false))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            });
             card.CheckText = matches ? Strings.SettingsModelsVerified : Strings.SettingsModelsVerifyMismatch;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

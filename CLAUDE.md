@@ -4,7 +4,7 @@ Voice-to-text utility. Implementation plan (lives outside the repo, read it befo
 https://claude.ai/code/artifact/ba039eea-3640-41cc-898a-b1b024e07370
 
 ## Stack
-.NET 10 + Native AOT · Avalonia 12 + CommunityToolkit.Mvvm · System.CommandLine 2.x · Microsoft.Extensions.DependencyInjection · Whisper.net · SharpHook · Tmds.DBus.Protocol · xUnit v3. Package versions live only in `Directory.Packages.props` (Central Package Management).
+.NET 10 + Native AOT · Avalonia 12 + CommunityToolkit.Mvvm · System.CommandLine 3.x · Microsoft.Extensions.DependencyInjection · Whisper.net · SharpHook · Tmds.DBus.Protocol · xUnit v3. Package versions live only in `Directory.Packages.props` (Central Package Management).
 
 ## AOT rules
 - Warnings are errors, IL2xxx/IL3xxx included. Never suppress them; fix the cause or raise it.

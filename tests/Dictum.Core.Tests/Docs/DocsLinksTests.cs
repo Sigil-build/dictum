@@ -48,7 +48,7 @@ public sealed partial class DocsLinksTests
     private static readonly string[] TroubleshootingSections =
     [
         "doctor", "config", "config-warnings", "models", "microphone", "hotkeys", "pasting", "administrator", "secrets",
-        "desktop-session", "daemon", "speech-recognition", "llm-cleanup",
+        "desktop-session", "daemon", "speech-recognition", "model-language", "llm-cleanup",
     ];
 
     // Released programs open these URLs, so a section keeps its id even when its heading is reworded.

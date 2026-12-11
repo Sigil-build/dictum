@@ -18,6 +18,7 @@ namespace Dictum.Host.Diagnostics;
 /// <param name="PluginCheckTimeout">
 /// How long a plugin provider's row waits; a little longer than a plugin may take to start, when null.
 /// </param>
+/// <param name="Catalog">Where a provider's catalog model is found, to tell whether it takes a language; the built-in one when null.</param>
 public sealed record DoctorInputs(
     string ConfigPath,
     DictumConfig? Config,
@@ -31,7 +32,8 @@ public sealed record DoctorInputs(
     Func<string, ITextProcessor> GetProcessor,
     Func<CancellationToken, Task<HealthStatus>> Daemon,
     TimeSpan? CheckTimeout = null,
-    TimeSpan? PluginCheckTimeout = null)
+    TimeSpan? PluginCheckTimeout = null,
+    Catalog? Catalog = null)
 {
     /// <summary>The CLI's checks: providers from an engine built on first use, and a daemon row that asks the socket.</summary>
     public static DoctorInputs ForCli(
@@ -42,7 +44,8 @@ public sealed record DoctorInputs(
         AppPaths paths,
         PlatformServices platform,
         Func<IDictationEngine> engine,
-        string socketPath) =>
+        string socketPath,
+        Catalog? catalog = null) =>
         new(
             configPath,
             config,
@@ -54,7 +57,8 @@ public sealed record DoctorInputs(
             () => engine().Audio,
             id => engine().GetStt(id),
             id => engine().GetProcessor(id),
-            c => DoctorChecks.CheckDaemonAsync(socketPath, c));
+            c => DoctorChecks.CheckDaemonAsync(socketPath, c),
+            Catalog: catalog);
 
     /// <summary>The daemon's own checks, on its live engine: the Whisper model is already loaded, so the stt rows are cheap.</summary>
     public static DoctorInputs ForEngine(
@@ -160,9 +164,31 @@ public static class DoctorChecks
                     Add(PlatformCheckNames.Processor(id), await CheckAsync(() => ((IHealthCheck)inputs.GetProcessor(id)).CheckAsync(ct), timeout, ct).ConfigureAwait(false));
                 }
             }
+
+            CheckLanguages(config, inputs.Catalog ?? Catalog.BuiltIn, Add);
         }
 
         return checks;
+    }
+
+    /// <summary>
+    /// A row for each profile that lists languages its speech model cannot be told: the model picks one by itself, so
+    /// the list does nothing. Only a warning, as the dictation still works.
+    /// </summary>
+    private static void CheckLanguages(DictumConfig config, Catalog catalog, Action<string, HealthStatus> add)
+    {
+        foreach (var profile in config.Profiles)
+        {
+            if (profile.Language is not { } language || LanguageList.Parse(language) is not { Count: > 0 }
+                || ModelLanguages.CannotBeTold(config.Stt.GetValueOrDefault(profile.Stt), catalog, config.Plugins) is not { } model)
+            {
+                continue;
+            }
+
+            add(PlatformCheckNames.ProfileLanguage(profile.Id), HealthStatus.Warning(
+                LanguageWarning.Text(model.Title, profile.Name ?? profile.Id, language, model.Languages),
+                "Point the profile at a Whisper provider in Settings → Profiles, or set its language to auto."));
+        }
     }
 
     private static HealthStatus CheckModels(DictumConfig? config, AppPaths paths)

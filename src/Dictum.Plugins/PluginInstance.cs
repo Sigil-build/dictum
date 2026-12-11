@@ -379,6 +379,20 @@ public sealed class PluginInstance
     /// <exception cref="PluginUnavailableException">The user has not confirmed this program, or one of its files changed since.</exception>
     private void ThrowUnlessConfirmed()
     {
+        if (_launch.Official)
+        {
+            // Checked again at every start: the resolver's check is minutes or days old by the time a restart comes.
+            var official = _trust.CheckOfficial(_launch.PluginId, _launch.Version, _launch.Folder);
+            if (official.Trust != PluginTrust.Confirmed)
+            {
+                var what = official.Trust == PluginTrust.Changed ? $" ({TerminalText.Show(official.ChangedFile)})" : "";
+                throw new PluginUnavailableException(
+                    $"Plugin {_launch.Name} changed since Dictum installed it{what}.", "Download it again with 'dictum models pull'.");
+            }
+
+            return;
+        }
+
         var trust = _trust.Check(_launch.PluginId, _launch.Folder, _launch.Executable);
         var problem = trust.Trust switch
         {

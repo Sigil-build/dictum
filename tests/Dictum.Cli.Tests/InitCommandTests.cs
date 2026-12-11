@@ -214,4 +214,74 @@ public sealed class InitCommandTests
     private static (ExistingLlmServer? Server, PendingSecret? Pending) AskCleanup(
         CliContext context, string? llm = null, string? llmModel = null, string? llmApiKey = null, ExistingLlmServer? current = null) =>
         InitCommand.AskCleanup(context, new ConsolePrompt(context.Error), interactive: false, llm, llmModel, llmApiKey, config: null, current);
+
+    /// <summary>
+    /// A model that picks the language by itself never hears the profile's list; init says so before it downloads, and
+    /// with --yes too, since no question would have shown it.
+    /// </summary>
+    [Fact]
+    public async Task InitWithAPluginModelWarnsAboutTheLanguage()
+    {
+        using var dir = new TempDirectory();
+        using var catalog = new PluginCatalogScope(dir);
+        var file = dir.File("config.json");
+        using var console = new ConsoleCapture();
+
+        var code = await console.RunAsync("init", "--yes", "--stt", "test-model", "--language", "de", "--llm", "none", "--downloads-dir", dir.File("dl"), "--config", file);
+
+        var error = console.Error.ToString();
+        Assert.True(code == 0, error);
+        Assert.Contains("warning: Test model can't be told the language. Profile", error, StringComparison.Ordinal);
+        Assert.Contains("lists de", error, StringComparison.Ordinal);
+        var lines = error.Split(Environment.NewLine).ToList();
+        var plugin = lines.FindIndex(l => l.StartsWith("  Test plugin 1.0.0, ", StringComparison.Ordinal));
+        Assert.True(plugin > 0 && plugin < lines.FindIndex(l => l.StartsWith("  Test model, ", StringComparison.Ordinal)), error);
+        Assert.True(lines.FindIndex(l => l.StartsWith("warning: Test model", StringComparison.Ordinal)) < lines.FindIndex(l => l.StartsWith("Dictum will download", StringComparison.Ordinal)), error);
+        var config = ConfigStore.Parse(await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken));
+        Assert.Equal(TestCatalog.PluginId, Assert.IsType<PluginSttConfig>(config.Stt["test"]).Plugin);
+        Assert.Equal("test", config.Profiles[0].Stt);
+    }
+
+    [Fact]
+    public async Task InitWithAPluginModelOnAutoDoesNotWarn()
+    {
+        using var dir = new TempDirectory();
+        using var catalog = new PluginCatalogScope(dir);
+        using var console = new ConsoleCapture();
+
+        var code = await console.RunAsync(
+            "init", "--yes", "--stt", "test-model", "--language", "auto", "--llm", "none", "--downloads-dir", dir.File("dl"), "--config", dir.File("config.json"));
+
+        var error = console.Error.ToString();
+        Assert.True(code == 0, error);
+        Assert.DoesNotContain("can't be told the language", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>The CLI on a catalog whose plugin <c>test</c> and model <c>test-model</c> are served from memory, until disposed.</summary>
+    private sealed class PluginCatalogScope : IDisposable
+    {
+        private readonly Catalog _savedCatalog = CliContext.Catalog;
+        private readonly Func<HttpClient> _savedClient = CliContext.DownloadClient;
+        private readonly ServedFiles _served = new();
+
+        public PluginCatalogScope(TempDirectory dir)
+        {
+            var source = TestPlugins.Folder(dir, folderName: "src");
+            var (path, bytes) = TestPlugins.Archive(dir, source, "test");
+            var archive = TestCatalog.Served(Path.GetFileName(path), bytes);
+            byte[] model = [1, 2], tokens = [3];
+            _served.Add(archive.Url, bytes);
+            _served.Add("https://example.test/model.bin", model);
+            _served.Add("https://example.test/tokens.txt", tokens);
+            CliContext.Catalog = TestCatalog.Create(archive, [TestCatalog.Served("model.bin", model), TestCatalog.Served("tokens.txt", tokens)]);
+            CliContext.DownloadClient = _served.Client;
+        }
+
+        public void Dispose()
+        {
+            CliContext.Catalog = _savedCatalog;
+            CliContext.DownloadClient = _savedClient;
+            _served.Dispose();
+        }
+    }
 }

@@ -19,9 +19,9 @@ public sealed class QueueDownloadsTests : IAsyncDisposable
     public QueueDownloadsTests()
     {
         var catalog = Catalog.Parse($$"""
-            { "version": 1, "entries": [
-              { "id": "a", "kind": "whisper", "title": "A", "file": "a.bin", "url": "https://example.com/a.bin",
-                "sha256": "{{Convert.ToHexStringLower(SHA256.HashData(Data))}}", "size": {{Data.Length}}, "languages": ["*"],
+            { "version": 2, "entries": [
+              { "id": "a", "kind": "whisper", "title": "A", "files": [ { "file": "a.bin", "url": "https://example.com/a.bin",
+                "sha256": "{{Convert.ToHexStringLower(SHA256.HashData(Data))}}", "size": {{Data.Length}} } ], "languages": ["*"],
                 "licence": { "name": "MIT", "url": "https://example.com" } } ] }
             """);
         _entry = catalog.Get("a");

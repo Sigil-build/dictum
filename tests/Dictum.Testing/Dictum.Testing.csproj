@@ -17,6 +17,7 @@
     <ProjectReference Include="../../src/Dictum.Audio/Dictum.Audio.csproj" />
     <ProjectReference Include="../../src/Dictum.Platform/Dictum.Platform.csproj" />
     <ProjectReference Include="../../src/Dictum.Plugins/Dictum.Plugins.csproj" />
+    <ProjectReference Include="../../src/Dictum.Setup/Dictum.Setup.csproj" />
   </ItemGroup>
 
   <ItemGroup>

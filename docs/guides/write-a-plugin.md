@@ -19,7 +19,7 @@ When it runs:
 - A `dictum` command that needs the plugin, such as `dictum transcribe memo.wav --stt hello`, starts a copy of its own and stops it when the command ends.
 - If the plugin exits when nobody asked it to, Dictum starts it again a second later, up to three times within five minutes; a start that fails counts as one of them. After that, the plugin stays down until you save the settings, run `dictum reload`, or restart the daemon.
 
-Whisper is built into Dictum and is not a plugin program. Dictum's own plugins arrive in a later version. This page is about the plugins you write or add yourself.
+Whisper is built into Dictum and is not a plugin program. Dictum's own plugins come with their models from Dictum's catalog: `dictum init` or `dictum models pull <model>` downloads such a model together with its plugin, and `dictum plugins list` shows them as `official`. This page is about the plugins you write or add yourself.
 
 ## plugin.json {#manifest}
 
@@ -80,7 +80,9 @@ Whisper is built into Dictum and is not a plugin program. Dictum's own plugins a
 `models`
 :   Optional: the models the plugin offers. Each has an `id` (lowercase letters, digits, `.`, `_` and `-`, at most 64 characters, starting with a letter or a digit), a `title`, the `languages` it knows, which must not be empty, and its `files`. Each file has a `file` name inside the model's folder (subfolders are fine, `..` is not), an `https` address in `url`, its `sha256` and its `size` in bytes. `setLanguage` and `prompt` say whether the model can be told the language and whether it uses a prompt: see [Languages and prompts](#language). Both are true unless you set them to false. `licence` is optional.
 
-A provider that names a model by its id gets the folder `models/<plugin id>/<model id>` in Dictum's [downloads folder](../reference/files.md#downloads-folder). This version of Dictum does not download a plugin's models yet: put the files in that folder yourself, or give the provider the model's full path instead (see [Use it in a profile](#use)).
+`dictum models pull <plugin id>/<model id>`, such as `dictum models pull hello/tiny`, downloads a model's files into the folder `models/<plugin id>/<model id>` in Dictum's [downloads folder](../reference/files.md#downloads-folder). Before it starts, it lists each model with its size and the hosts its files come from, and it checks each file's size and SHA-256 as it goes. It refuses while the plugin is not confirmed on this computer or has changed since you confirmed it, since `plugin.json` names the addresses: confirm it again with `dictum plugins add` first. `dictum models list` shows these models as `hello/tiny`, and `dictum models delete hello/tiny` deletes them.
+
+A provider that names a model by its id gets that folder, and only once every file the model lists is there at its size; until then Dictum says `Model 'tiny' of plugin 'hello' is not downloaded.` To use files you keep elsewhere, give the provider the model's full path instead (see [Use it in a profile](#use)).
 
 No text in these fields may contain control characters or invisible formatting characters, such as a zero-width space or a right-to-left override. Dictum ignores fields it does not know, and accepts `//` comments and trailing commas. Write the field names as shown: they are case-sensitive.
 
@@ -400,7 +402,9 @@ see: https://docs.sigil.build/dictum/guides/write-a-plugin/#use
 
 List in `program` every file that the program runs or loads, or `.` for the whole folder: Dictum does not check a file that the list leaves out, nor what the program loads from outside the folder, such as the Python it runs. The record is kept in `plugin-trust.json` in Dictum's [data folder](../reference/files.md#data-folder), for this computer only: a `config.json` copied from another computer names plugins that are not confirmed here yet.
 
-`dictum plugins list` shows each plugin you added, with its folder and its state: `confirmed`, `changed since you added it (plugin.py)` with the first file that differs, `not confirmed on this computer`, `the folder is missing`, `plugin.json is not valid: …` followed by the problems, or `plugin.json cannot be read: …` followed by the reason. `dictum plugins remove hello` forgets the plugin and leaves its folder alone. It refuses while a speech provider uses the plugin.
+`dictum plugins list` shows each plugin you added, with its folder and its state: `confirmed`, `changed since you added it (plugin.py)` with the first file that differs, `not confirmed on this computer`, `the folder is missing`, `plugin.json is not valid: …` followed by the problems, or `plugin.json cannot be read: …` followed by the reason. `dictum plugins remove hello` forgets the plugin and leaves its folder alone. It refuses while a speech provider uses the plugin. The models you downloaded for it stay in the downloads folder, and Dictum says where; `dictum plugins remove hello --delete-models` deletes them too.
+
+The list also shows Dictum's own plugins, as `official`, with their state: `installed`, `not installed`, `outdated: … is installed, this Dictum needs …`, or `changed since Dictum installed it (…)`. Their ids are taken: `dictum plugins add` refuses a plugin of yours with one of them, and `dictum plugins remove` refuses theirs, which go away with their last model (`dictum models delete <model>`).
 
 ## Use it in a profile {#use}
 
@@ -423,7 +427,7 @@ Settings shows a plugin provider but cannot create one yet. Add it to `config.js
 :   The plugin's id, from its `plugin.json`.
 
 `model`
-:   The model the plugin loads: the full path of a file or a folder, or the `id` of a model in the plugin's `plugin.json`. For an id, Dictum passes the folder `models/<plugin id>/<model id>` in the downloads folder: `%LOCALAPPDATA%\Dictum\models\hello\tiny` on Windows and `~/.local/share/dictum/models/hello/tiny` on Linux, unless you chose another downloads folder. In JSON, a Windows path needs doubled backslashes: `"C:\\Users\\you\\models\\tiny"`. The example plugin loads nothing, so any folder that exists will do, such as its own.
+:   The model the plugin loads: the full path of a file or a folder, or the `id` of a model in the plugin's `plugin.json`. For an id, Dictum passes the folder that `dictum models pull <plugin id>/<model id>` downloads into, `models/<plugin id>/<model id>` in the downloads folder: `%LOCALAPPDATA%\Dictum\models\hello\tiny` on Windows and `~/.local/share/dictum/models/hello/tiny` on Linux, unless you chose another downloads folder. In JSON, a Windows path needs doubled backslashes: `"C:\\Users\\you\\models\\tiny"`. The example plugin loads nothing, so any folder that exists will do, such as its own.
 
 `threads`
 :   Optional: 1 or more, passed as `--threads`.

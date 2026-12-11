@@ -67,7 +67,8 @@ Find your row here:
 | `secrets` | **Secret store** | [API keys and the keyring](#secrets) |
 | `session`, `platform` | **Desktop session**, **Platform** | [Desktop session](#desktop-session) |
 | `daemon` | **Daemon** | [Daemon](#daemon) |
-| `gpu`, `stt:<id>` | **GPU**, **Speech provider &lt;id&gt;** | [Speech recognition](#speech-recognition); for a plugin, [A plugin does not start](#plugin) |
+| `gpu`, `stt:<id>` | **GPU**, **Speech provider &lt;id&gt;** | [Speech recognition](#speech-recognition); for a plugin, [A plugin does not start](#plugin) or [Dictum's own plugins](#official-plugin) |
+| `language:<profile>` | **Language of profile &lt;id&gt;** | [A model that picks the language by itself](#model-language) |
 | `processor:<id>` | **Processor &lt;id&gt;** | [LLM clean-up](#llm-cleanup) |
 | — | **Tray icon** | [No tray icon](#tray-icon) |
 | — | **Listening overlay** | [No overlay](#overlay) |
@@ -368,7 +369,7 @@ When the daemon failed to start, or came from another version of Dictum after an
 
 The `gpu` row (**GPU**) names the graphics card Whisper can use, or says `none that Whisper can use; speech recognition runs on the CPU`. It is always OK: it is there so you know where recognition runs.
 
-Each speech provider has a row, `stt:<id>` (**Speech provider &lt;id&gt;**). The row of a plugin is explained in [A plugin does not start](#plugin). For a local Whisper provider:
+Each speech provider has a row, `stt:<id>` (**Speech provider &lt;id&gt;**). The row of a plugin is explained in [A plugin does not start](#plugin), and that of one of Dictum's own plugins in [Dictum's own plugins](#official-plugin). For a local Whisper provider:
 
 `ggml-large-v3-turbo-q8_0.bin, runtime Vulkan on …`
 :   All is well: the model, and where it runs.
@@ -433,8 +434,8 @@ The provider and the plugin's folder:
 `Plugin 'hello' has no model 'tiny'.` → `Its models: …; or set the model to an absolute path.`
 :   The provider's `model` is an id, but the plugin's `plugin.json` lists no model with it. The hint names the ids it lists, or says `It lists no models; set the model to an absolute path.` Use one of them, or the model's full path.
 
-`Model 'tiny' of plugin 'hello' is not in ….` → `Put its files there, or set the model to an absolute path.`
-:   The model's folder, `models/hello/tiny` in the [downloads folder](reference/files.md#downloads-folder), does not exist. This version of Dictum does not download a plugin's models: put the files there yourself, or give the provider the model's full path.
+`Model 'tiny' of plugin 'hello' is not downloaded.` → `Run 'dictum models pull hello/tiny', or set the model to an absolute path.`
+:   Not every file that `plugin.json` lists for the model is in its folder, `models/hello/tiny` in the [downloads folder](reference/files.md#downloads-folder), at its size. Run the command, which downloads them, or resumes a download that stopped. It needs the plugin confirmed and unchanged, since `plugin.json` names the addresses. To use files you keep elsewhere, give the provider the model's full path.
 
 The confirmation:
 
@@ -512,6 +513,38 @@ The plugin's own lines are in `dictum.log` (see [Logs](#logs)), each after `plug
 2026-11-02 10:42:17.015 +02:00 INFO Plugin hello (pid 4242) exited with code 1
 2026-11-02 10:42:17.016 +02:00 WARNING Plugin hello (pid 4242) stopped by itself with code 1; restarting it
 ```
+
+### Dictum's own plugins {#official-plugin}
+
+A model from Dictum's catalog that is not Whisper runs on one of Dictum's own plugins. `dictum init` and `dictum models pull <model>` download the plugin with the model, from Sigil-build's releases on GitHub, check its SHA-256, and unpack it into `plugins/<plugin id>/<version>` in the [downloads folder](reference/files.md#downloads-folder). Dictum records every file it unpacked, and checks them before each start, as it does for a plugin you add. Each Dictum version runs exactly the plugin version its catalog names. `dictum plugins list` shows each of them as `official`, with its state.
+
+The `stt:<id>` row of a provider on such a plugin says:
+
+`Plugin … is not installed.` → `Run 'dictum models pull …'.`
+:   The plugin is not in the downloads folder, or its download did not finish. Run the command, which downloads the plugin with the model.
+
+`Plugin … 0.9.0 is outdated; this Dictum needs 1.0.0.` → `Run 'dictum models pull …'.`
+:   An older version of the plugin is installed, from before you updated Dictum. Run the command: it installs the version this Dictum needs and deletes the old one.
+
+`Plugin … changed since Dictum installed it (…).` → `Run 'dictum models pull …' to download it again.`
+:   A file of the installed plugin is not the one Dictum unpacked, or a file was added to its folder. The message names the first file that differs. Dictum does not start it. Run the command, which downloads the plugin again and replaces its folder. If the change came after the plugin was already running, the hint is `Download it again with 'dictum models pull'.`
+
+`Model … is not downloaded.` → `Run 'dictum models pull …'.`
+:   The plugin is in place, but not every file of the model is, at its size: a download stopped half way, or a file was deleted. Run the command, which resumes the download.
+
+`Model … runs on the … plugin, not ….` → `Check stt.<id>.model in config.json.`
+:   The provider's `model` is a catalog model of another of Dictum's plugins. Set the provider's `plugin` to the one the message names, or choose another model.
+
+`dictum plugins add` refuses a plugin of yours whose id is one of these: `… is one of Dictum's own plugins; give yours another id in its plugin.json.` `dictum plugins remove` refuses one of Dictum's own: it goes away with its last model, when you run `dictum models delete <model>`.
+
+### A model that picks the language by itself {#model-language}
+
+Whisper takes the language a profile lists, or picks one from the profile's list. Some plugin models cannot be told the language at all: they detect it by themselves, among every language they know, whatever the profile lists. Next to similar languages, such as Ukrainian and Russian, that can turn what you say into the other one. `dictum models list` says so after such a model: `· the language can't be set`.
+
+The `language:<profile>` row (**Language of profile &lt;id&gt;**) is a warning for a profile that sets a language other than `auto` and uses such a model:
+
+`Test model can't be told the language. Profile Work lists uk, en. Test model ignores that list and picks one of its 25 languages by itself, so what you say can come out in a similar language. If the language matters, keep a Whisper model for this profile.` → `Point the profile at a Whisper provider in Settings → Profiles, or set its language to auto.`
+:   Dictation still works. If the text comes out in the wrong language, choose a Whisper provider for the profile in **Settings → Profiles**. If the model suits you as it is, set the profile's language to `auto`, and the row goes away. `dictum init` says the same before it downloads such a model.
 
 ## LLM clean-up {#llm-cleanup}
 

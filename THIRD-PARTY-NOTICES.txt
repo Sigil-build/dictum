@@ -26,8 +26,8 @@ Compiled into dictum and dictum-gui by Native AOT (every package)
   The runtime's own third-party notices, for code it includes:
   https://github.com/dotnet/runtime/blob/release/10.0/THIRD-PARTY-NOTICES.TXT
 
-Microsoft.Extensions.DependencyInjection 10.0.14 and
-Microsoft.Extensions.DependencyInjection.Abstractions 10.0.14
+Microsoft.Extensions.DependencyInjection 11.0.1 and
+Microsoft.Extensions.DependencyInjection.Abstractions 11.0.1
   Source:    https://github.com/dotnet/runtime
   License:   MIT
   Copyright (c) .NET Foundation and Contributors
@@ -37,12 +37,12 @@ Microsoft.Extensions.AI.Abstractions 10.2.0 (used by Whisper.net)
   License:   MIT
   Copyright (c) .NET Foundation. All rights reserved.
 
-System.CommandLine 2.0.14 (dictum)
+System.CommandLine 3.0.1 (dictum)
   Source:    https://github.com/dotnet/command-line-api
   License:   MIT
   Copyright © .NET Foundation and Contributors
 
-Avalonia 12.1.6 (dictum-gui): Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Skia,
+Avalonia 12.2.1 (dictum-gui): Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Skia,
 Avalonia.HarfBuzz, Avalonia.Win32, Avalonia.X11, Avalonia.FreeDesktop, Avalonia.FreeDesktop.AtSpi,
 Avalonia.Native, Avalonia.Remote.Protocol
   Source:    https://github.com/AvaloniaUI/Avalonia
@@ -50,7 +50,7 @@ Avalonia.Native, Avalonia.Remote.Protocol
   Copyright (c) AvaloniaUI OÜ
   Avalonia includes code from other projects; its NOTICE.md is in Part 3.
 
-MicroCom.Runtime 0.11.6 (dictum-gui, used by Avalonia)
+MicroCom.Runtime 0.11.7 (dictum-gui, used by Avalonia)
   Source:    https://github.com/kekekeks/MicroCom
   License:   MIT
   Copyright (c) 2021 Nikita Tsukanov
@@ -2091,7 +2091,7 @@ Part 3. Notices that components ship for code they include
 
 Reproduced as the components ship them.
 
-Avalonia 12.1.6: NOTICE.md
+Avalonia 12.2.1: NOTICE.md
 --------------------------
 
 # WPF

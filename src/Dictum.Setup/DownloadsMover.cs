@@ -5,11 +5,21 @@ namespace Dictum.Setup;
 /// <summary>What moving the models to another downloads folder takes.</summary>
 /// <param name="From">The current models directory.</param>
 /// <param name="To">The models directory under the new downloads folder.</param>
-/// <param name="Files">Paths relative to <paramref name="From"/>, every file under it (subfolders and <c>*.partial</c> included).</param>
+/// <param name="Files">
+/// Paths relative to the downloads folder, every file under its <c>models</c> and <c>plugins</c> folders (subfolders and
+/// <c>*.partial</c> included).
+/// </param>
 /// <param name="Bytes">The size of <paramref name="Files"/> together.</param>
-public sealed record DownloadsMove(string From, string To, IReadOnlyList<string> Files, long Bytes);
+public sealed record DownloadsMove(string From, string To, IReadOnlyList<string> Files, long Bytes)
+{
+    /// <summary>The downloads folder that <see cref="From"/> is in.</summary>
+    internal string FromRoot => Path.GetDirectoryName(From)!;
 
-/// <summary>Moves the models to a new downloads folder: copy everything, let the caller switch the config, then delete the old files.</summary>
+    /// <summary>The downloads folder that <see cref="To"/> is in.</summary>
+    internal string ToRoot => Path.GetDirectoryName(To)!;
+}
+
+/// <summary>Moves the models, and Dictum's own plugins with them, to a new downloads folder: copy everything, let the caller switch the config, then delete the old files.</summary>
 /// <remarks>
 /// It always copies, even on one volume: a rename cannot be told apart from a copy across volumes without native calls on
 /// Linux, and a copy keeps every old file in place until the config names the new folder, so a failure at any point
@@ -18,6 +28,9 @@ public sealed record DownloadsMove(string From, string To, IReadOnlyList<string>
 public static class DownloadsMover
 {
     private const int BlockBytes = 1024 * 1024;
+
+    /// <summary>The name of <see cref="AppPaths.PluginsDirectory"/> in a downloads folder.</summary>
+    private const string PluginsFolder = "plugins";
 
     /// <summary>Written under this suffix and renamed when complete, so a half-copied file never looks like a model.</summary>
     private const string MovingSuffix = ".moving";
@@ -37,13 +50,12 @@ public static class DownloadsMover
             throw new ArgumentException($"The models folder {to} and the current one, {from}, lie inside one another; choose another folder.");
         }
 
-        if (!Directory.Exists(from))
-        {
-            return new DownloadsMove(from, to, [], 0);
-        }
-
-        var files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList();
-        return new DownloadsMove(from, to, [.. files.Select(f => Path.GetRelativePath(from, f))], files.Sum(f => new FileInfo(f).Length));
+        var root = Path.GetDirectoryName(from)!;
+        var files = Trees(current)
+            .Where(Directory.Exists)
+            .SelectMany(tree => Directory.EnumerateFiles(tree, "*", SearchOption.AllDirectories))
+            .ToList();
+        return new DownloadsMove(from, to, [.. files.Select(f => Path.GetRelativePath(root, f))], files.Sum(f => new FileInfo(f).Length));
     }
 
     /// <summary>Copies every planned file to <see cref="DownloadsMove.To"/>, reporting the bytes copied so far; never touches <see cref="DownloadsMove.From"/>.</summary>
@@ -80,8 +92,8 @@ public static class DownloadsMover
             foreach (var relative in move.Files)
             {
                 ct.ThrowIfCancellationRequested();
-                var source = Path.Combine(move.From, relative);
-                var target = Path.Combine(move.To, relative);
+                var source = Path.Combine(move.FromRoot, relative);
+                var target = Path.Combine(move.ToRoot, relative);
                 var length = new FileInfo(source).Length;
                 if (File.Exists(target) && new FileInfo(target).Length == length)
                 {
@@ -93,6 +105,14 @@ public static class DownloadsMover
                 CreateFolder(Path.GetDirectoryName(target)!, createdFolders);
                 written.Add(target + MovingSuffix);
                 copied = await CopyFileAsync(source, target + MovingSuffix, copied, copiedBytes, ct).ConfigureAwait(false);
+
+                // A stream creates the copy with the default mode, so a plugin's program would lose its execute bit, and
+                // its trust check, which hashes content only, would not notice.
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(target + MovingSuffix, File.GetUnixFileMode(source));
+                }
+
                 File.Move(target + MovingSuffix, target, overwrite: true);
                 written.Add(target);
             }
@@ -113,23 +133,29 @@ public static class DownloadsMover
         }
     }
 
-    /// <summary>Deletes the planned files at <see cref="DownloadsMove.From"/> and the folders left empty there, the models folder included.</summary>
-    /// <returns>The relative paths that could not be deleted, e.g. a file another program holds open.</returns>
+    /// <summary>
+    /// Deletes the planned files in the old downloads folder and the folders left empty there, the models and plugins
+    /// folders included.
+    /// </summary>
+    /// <returns>The paths, relative to the old downloads folder, that could not be deleted, e.g. a file another program holds open.</returns>
     public static IReadOnlyList<string> DeleteSources(DownloadsMove move)
     {
-        var left = move.Files.Where(relative => !TryDelete(Path.Combine(move.From, relative))).ToList();
-        if (Directory.Exists(move.From))
+        var left = move.Files.Where(relative => !TryDelete(Path.Combine(move.FromRoot, relative))).ToList();
+        foreach (var tree in new[] { move.From, Path.Combine(move.FromRoot, PluginsFolder) }.Where(Directory.Exists))
         {
-            foreach (var folder in Directory.EnumerateDirectories(move.From, "*", SearchOption.AllDirectories).OrderByDescending(f => f.Length))
+            foreach (var folder in Directory.EnumerateDirectories(tree, "*", SearchOption.AllDirectories).OrderByDescending(f => f.Length))
             {
                 TryDeleteEmptyFolder(folder);
             }
 
-            TryDeleteEmptyFolder(move.From);
+            TryDeleteEmptyFolder(tree);
         }
 
         return left;
     }
+
+    /// <summary>What moves with the downloads folder: the models, and Dictum's own plugins.</summary>
+    private static string[] Trees(AppPaths paths) => [Path.GetFullPath(paths.ModelsDirectory), Path.GetFullPath(paths.PluginsDirectory)];
 
     private static async Task<long> CopyFileAsync(string source, string target, long copied, IProgress<long>? copiedBytes, CancellationToken ct)
     {

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Dictum.Core;
 using Dictum.Core.Diagnostics;
+using Dictum.Setup;
 
 namespace Dictum.Plugins;
 
@@ -28,7 +29,8 @@ public sealed record PluginTrustResult(PluginTrust Trust, string? ChangedFile = 
 /// </summary>
 public sealed class PluginTrustStore(string path, ILog log)
 {
-    private const int FileVersion = 1;
+    /// <summary>Version 2 added the records of Dictum's own plugins; a version 1 file reads as custom records only.</summary>
+    private const int FileVersion = 2;
 
     /// <summary>
     /// Confirmed while the record is for this folder and executable and every program file is as it was; a file
@@ -85,6 +87,50 @@ public sealed class PluginTrustStore(string path, ILog log)
         if (file.Custom.Remove(id))
         {
             Write(file);
+        }
+    }
+
+    /// <summary>
+    /// Records one of Dictum's own plugins as installed: the hash of every file under <paramref name="folder"/> but the
+    /// marker, by its path relative to the folder. Keyed by id and version, not by folder, so moving the downloads folder
+    /// keeps it valid.
+    /// </summary>
+    /// <exception cref="PluginTrustException">A newer Dictum wrote the file, which this one leaves as it is.</exception>
+    /// <exception cref="IOException">A file cannot be read.</exception>
+    /// <exception cref="UnauthorizedAccessException">A file may not be read.</exception>
+    public void RecordOfficial(string id, string version, string folder)
+    {
+        var contents = Read();
+        ThrowIfNewer(contents);
+        var files = PluginProgramFiles.All(folder, PluginFiles.MarkerFile).Hashes();
+        contents.File.Official![id] = new PluginOfficialRecord(version, files);
+        Write(contents.File);
+    }
+
+    /// <summary>
+    /// Confirmed while the record is for this version and every file under <paramref name="folder"/> but the marker is as
+    /// it was installed; a file added, gone, changed or unreadable is a change, and the first such path in ordinal order
+    /// is named. No record, or one for another version, is not confirmed.
+    /// </summary>
+    public PluginTrustResult CheckOfficial(string id, string version, string folder)
+    {
+        if (Read().File.Official?.GetValueOrDefault(id) is not { } record || record.Version != version)
+        {
+            return new PluginTrustResult(PluginTrust.NotConfirmed);
+        }
+
+        return PluginProgramFiles.All(folder, PluginFiles.MarkerFile).FirstDifference(record.Files) is { } changed
+            ? new PluginTrustResult(PluginTrust.Changed, changed)
+            : new PluginTrustResult(PluginTrust.Confirmed);
+    }
+
+    /// <summary>Drops the record of one of Dictum's own plugins; the records of the user's plugins stay.</summary>
+    public void ForgetOfficial(string id)
+    {
+        var contents = Read();
+        if (contents.NewerVersion is null && contents.File.Official!.Remove(id))
+        {
+            Write(contents.File);
         }
     }
 
@@ -176,10 +222,17 @@ public sealed class PluginTrustStore(string path, ILog log)
                 return new TrustContents(Empty(), newer);
             }
 
-            var file = JsonSerializer.Deserialize(text, PluginJsonContext.Default.PluginTrustFile);
-            if (file is not { Custom: not null })
+            var read = JsonSerializer.Deserialize(text, PluginJsonContext.Default.PluginTrustFile);
+            if (read is not { Custom: not null })
             {
                 return new TrustContents(Empty(), null);
+            }
+
+            // A version 1 file has no official records; an unusable one counts as not installed, and the next install replaces it.
+            var file = read with { Version = FileVersion, Official = read.Official ?? new Dictionary<string, PluginOfficialRecord>(StringComparer.Ordinal) };
+            foreach (var id in file.Official.Where(r => r.Value is not { Version: not null, Files: not null } || r.Value.Files.Values.Any(h => h is null)).Select(r => r.Key).ToList())
+            {
+                file.Official.Remove(id);
             }
 
             var unusable = file.Custom.Where(r => !IsUsable(r.Value)).Select(r => r.Key).ToList();
@@ -208,7 +261,8 @@ public sealed class PluginTrustStore(string path, ILog log)
         AtomicFile.WriteAllText(path, JsonSerializer.Serialize(file, PluginJsonContext.Default.PluginTrustFile));
     }
 
-    private static PluginTrustFile Empty() => new(FileVersion, new Dictionary<string, PluginTrustRecord>(StringComparer.Ordinal));
+    private static PluginTrustFile Empty() =>
+        new(FileVersion, new Dictionary<string, PluginTrustRecord>(StringComparer.Ordinal), new Dictionary<string, PluginOfficialRecord>(StringComparer.Ordinal));
 
     /// <param name="File">What this Dictum may use and write back; empty for a file that a newer Dictum wrote.</param>
     /// <param name="NewerVersion">Set for such a file: its version, as it spells it.</param>
@@ -235,7 +289,11 @@ public sealed class PluginConfirmation
     internal PluginTrustRecord Record { get; }
 }
 
-internal sealed record PluginTrustFile(int Version, Dictionary<string, PluginTrustRecord> Custom);
+/// <param name="Official">Dictum's own installed plugins by id; absent in a version 1 file.</param>
+internal sealed record PluginTrustFile(int Version, Dictionary<string, PluginTrustRecord> Custom, Dictionary<string, PluginOfficialRecord>? Official = null);
+
+/// <param name="Files">The hash of every file of the installed version, by its path relative to the version folder, written with <c>/</c>.</param>
+internal sealed record PluginOfficialRecord(string Version, Dictionary<string, string> Files);
 
 /// <summary>
 /// Only the version of <c>plugin-trust.json</c>, which every version of the file keeps; the other fields are skipped. Whatever

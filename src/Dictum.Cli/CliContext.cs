@@ -8,6 +8,7 @@ using Dictum.Host;
 using Dictum.Host.Ipc;
 using Dictum.Platform;
 using Dictum.Plugins;
+using Dictum.Setup;
 
 namespace Dictum.Cli;
 
@@ -52,6 +53,12 @@ internal sealed class CliContext : IAsyncDisposable
     /// <summary>Whether stdout is a terminal, rather than a file or another program. A test says which it means.</summary>
     internal static bool OutputIsTerminal { get; set; } = !Console.IsOutputRedirected;
 
+    /// <summary>The catalog every command and every host this CLI makes reads; tests set one that serves local files.</summary>
+    internal static Catalog Catalog { get; set; } = Dictum.Setup.Catalog.BuiltIn;
+
+    /// <summary>The client <c>init</c> and <c>models pull</c> download through; tests set one that serves files from memory.</summary>
+    internal static Func<HttpClient> DownloadClient { get; set; } = () => FileDownloader.CreateHttpClient(CliApp.UserAgent);
+
     /// <summary>The OS paths, with the downloads folder of the config as loaded (and as the daemon reloads it).</summary>
     public AppPaths Paths { get; }
 
@@ -60,6 +67,9 @@ internal sealed class CliContext : IAsyncDisposable
     public string ConfigPath { get; }
 
     public DictumLog Log { get; }
+
+    /// <summary>Dictum's own plugins in the downloads folder of <paramref name="paths"/>, their records in this data folder.</summary>
+    public OfficialPlugins OfficialPlugins(AppPaths paths) => new(paths, new PluginTrustStore(Paths.PluginTrustFile, Log), Log);
 
     public ConfigStore Store { get; }
 
@@ -163,7 +173,7 @@ internal sealed class CliContext : IAsyncDisposable
     /// that the config names or one made ad hoc.
     /// </summary>
     public DictumHost CreateHost(DictumConfig? config) =>
-        DictumHost.Create(Paths, Log, config, Platform.Secrets, Platform.ActiveApp, () => Plugins);
+        DictumHost.Create(Paths, Log, config, Platform.Secrets, Platform.ActiveApp, () => Plugins, Catalog);
 
     /// <summary>The host first, which lets go of its plugins, then the plugins, which log while they stop.</summary>
     public async ValueTask DisposeAsync()
