@@ -26,9 +26,9 @@
   </ItemGroup>
 
   <ItemGroup Label="Speech and platform">
-    <PackageVersion Include="Whisper.net" Version="1.9.1" />
-    <PackageVersion Include="Whisper.net.Runtime" Version="1.9.1" />
-    <PackageVersion Include="Whisper.net.Runtime.Vulkan" Version="1.9.1" />
+    <PackageVersion Include="Whisper.net" Version="1.9.6" />
+    <PackageVersion Include="Whisper.net.Runtime" Version="1.9.6" />
+    <PackageVersion Include="Whisper.net.Runtime.Vulkan" Version="1.9.6" />
     <PackageVersion Include="SharpHook" Version="8.0.3" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.2" />
   </ItemGroup>
